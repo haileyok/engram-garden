@@ -72,7 +72,7 @@ type macFixture struct {
 const testKemKeyHex = "2f2e2d2c2b2a292827262524232221201f1e1d1c1b1a19181716151413121110"
 
 const (
-	macURI = "at://did:plc:authority/space/garden.engram.space/memory/did:plc:alice/garden.engram.memory/3kbcq3p7ad400"
+	macURI = "at:space/did:plc:authority/garden.engram.space/memory/did:plc:alice/garden.engram.memory/3kbcq3p7ad400"
 	macCID = "bafyreigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi"
 )
 

@@ -9,7 +9,7 @@
       "headers": {
         "atproto-space-audience": "did:web:api.engram.garden",
         "authorization": "Atproto-Space-Credential eyJ.credential.jwt",
-        "signature": "sig=:qoDhuByuPEQST76iBw9wQXoPEcpNwIY0MQz/YSqI3zti5msMswGI/270kgsoSv1PydufldociP4mkEPXqtYCIw==:",
+        "signature": "sig=:bRGWhC1jhJ4BslLRTg/ighBO0Jimivzvp3pYSYqJ97srCo8hmiXjVPBAd42sMf/iNN5nWA+hRD8Xqp1Rx/+qYg==:",
         "signature-input": "sig=(\"authorization\" \"atproto-space-audience\");tag=\"atproto-space-credential\""
       }
     },
@@ -20,7 +20,7 @@
       "headers": {
         "atproto-space-audience": "did:plc:abcdefghijklmnopqrstuvwx",
         "authorization": "Atproto-Space-Credential eyJ.credential.jwt",
-        "signature": "sig=:H1lEAcLFyS1aRmikcWv9p/HN/oXgmJyzPZ2nKCEE3LRDUH+ZfepVkuYMob6rwC4X+ADTUVCZjJecO4N0g/qPtQ==:",
+        "signature": "sig=:P2+j57+xTDFtXfqylp44NCqNmhg+bmShNMLPJivEV+Q6Edylxtiaa3J1X0sM5NoJXfIeRGyw/7/yZDRXr8RV+g==:",
         "signature-input": "sig=(\"authorization\" \"atproto-space-audience\");tag=\"atproto-space-credential\""
       }
     }
@@ -29,29 +29,29 @@
     {
       "kemKeyHex": "2f2e2d2c2b2a292827262524232221201f1e1d1c1b1a19181716151413121110",
       "kemDidKey": "did:key:zDnaeuZPZ1tY8i1EwSGzBzBrxAJLUzuZwG19Un7oygutkhos9",
-      "keyShare": "did:key:zDnaeWzmjEZVCBJh3WkWur11LUjQZ94goEB6Err9eqQMfMhGi",
-      "sharedSecretHex": "f23aa0a177eb7912dea91e4b071730ace738de3aaa588237d6158ba3837da0eb",
-      "acceptSignature": "mac=(\"atproto-space-record\";sf);keyid=\"did:key:zDnaeWzmjEZVCBJh3WkWur11LUjQZ94goEB6Err9eqQMfMhGi\";tag=\"atproto-space-record\"",
-      "uri": "at://did:plc:authority/space/garden.engram.space/memory/did:plc:alice/garden.engram.memory/3kbcq3p7ad400",
+      "keyShare": "did:key:zDnaenMvCpw6TZmMcHWPbcuc6kpsjf5NLevrx3CLfXfXYLFhw",
+      "sharedSecretHex": "8934edeaa8765e6ed35739a237b472a02426d78d1c13b15ae30ea49783c86781",
+      "acceptSignature": "mac=(\"atproto-space-record\";sf);keyid=\"did:key:zDnaenMvCpw6TZmMcHWPbcuc6kpsjf5NLevrx3CLfXfXYLFhw\";tag=\"atproto-space-record\"",
+      "uri": "at:space/did:plc:authority/garden.engram.space/memory/did:plc:alice/garden.engram.memory/3kbcq3p7ad400",
       "cid": "bafyreigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi",
       "headers": {
-        "atproto-space-record": "uri=\"at://did:plc:authority/space/garden.engram.space/memory/did:plc:alice/garden.engram.memory/3kbcq3p7ad400\", cid=\"bafyreigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi\"",
-        "signature": "mac=:haka2RCdyrBlznbpZmG5pozDhNY3V4PgVzfTzt3YZPk=:",
-        "signature-input": "mac=(\"atproto-space-record\";sf);keyid=\"did:key:zDnaeWzmjEZVCBJh3WkWur11LUjQZ94goEB6Err9eqQMfMhGi\";tag=\"atproto-space-record\""
+        "atproto-space-record": "uri=\"at:space/did:plc:authority/garden.engram.space/memory/did:plc:alice/garden.engram.memory/3kbcq3p7ad400\", cid=\"bafyreigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi\"",
+        "signature": "mac=:rWUJbFYi93nf7daEyd2Fxqxp1P7VHaczx2rIc/PKuRU=:",
+        "signature-input": "mac=(\"atproto-space-record\";sf);keyid=\"did:key:zDnaenMvCpw6TZmMcHWPbcuc6kpsjf5NLevrx3CLfXfXYLFhw\";tag=\"atproto-space-record\""
       }
     },
     {
       "kemKeyHex": "2f2e2d2c2b2a292827262524232221201f1e1d1c1b1a19181716151413121110",
       "kemDidKey": "did:key:zDnaeuZPZ1tY8i1EwSGzBzBrxAJLUzuZwG19Un7oygutkhos9",
-      "keyShare": "did:key:zDnaepeNPtDDuLTEtXYKKQ3SFvPnez14snziRWf1U1YVnVFB9",
-      "sharedSecretHex": "6c9625e808250e717987a61d47e0ad1340def78b389df18dfc7b465b6df694ad",
-      "acceptSignature": "mac=(\"atproto-space-record\";sf);keyid=\"did:key:zDnaepeNPtDDuLTEtXYKKQ3SFvPnez14snziRWf1U1YVnVFB9\";tag=\"atproto-space-record\"",
-      "uri": "at://did:plc:authority/space/garden.engram.space/memory/did:plc:alice/garden.engram.memory/3kbcq3p7ad400",
+      "keyShare": "did:key:zDnaegtGNwi5ABKDnqnmrDm1WUZHyzgW5P6MAJ9zUUnVJpKXm",
+      "sharedSecretHex": "e49b8fb3db686f024ac08ce8c987039ea5d22f87804504f415e16fbf9a863bd7",
+      "acceptSignature": "mac=(\"atproto-space-record\";sf);keyid=\"did:key:zDnaegtGNwi5ABKDnqnmrDm1WUZHyzgW5P6MAJ9zUUnVJpKXm\";tag=\"atproto-space-record\"",
+      "uri": "at:space/did:plc:authority/garden.engram.space/memory/did:plc:alice/garden.engram.memory/3kbcq3p7ad400",
       "cid": "bafyreigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi",
       "headers": {
-        "atproto-space-record": "uri=\"at://did:plc:authority/space/garden.engram.space/memory/did:plc:alice/garden.engram.memory/3kbcq3p7ad400\", cid=\"bafyreigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi\"",
-        "signature": "mac=:iz5kRojmzHVP5szQLF3C4+1YkwCIPtPB7P7PTs6rmb4=:",
-        "signature-input": "mac=(\"atproto-space-record\";sf);keyid=\"did:key:zDnaepeNPtDDuLTEtXYKKQ3SFvPnez14snziRWf1U1YVnVFB9\";tag=\"atproto-space-record\""
+        "atproto-space-record": "uri=\"at:space/did:plc:authority/garden.engram.space/memory/did:plc:alice/garden.engram.memory/3kbcq3p7ad400\", cid=\"bafyreigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi\"",
+        "signature": "mac=:XVvZzH+5y6h515xwLsJitVJorL91K0S4dFOo2UJO+Kk=:",
+        "signature-input": "mac=(\"atproto-space-record\";sf);keyid=\"did:key:zDnaegtGNwi5ABKDnqnmrDm1WUZHyzgW5P6MAJ9zUUnVJpKXm\";tag=\"atproto-space-record\""
       }
     }
   ],

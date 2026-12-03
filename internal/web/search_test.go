@@ -61,7 +61,7 @@ func TestSearchRelaysTheQueryVector(t *testing.T) {
 		t.Fatalf("non-member: %d %v", status, body)
 	}
 	// Only memory spaces.
-	in["space"] = "at://did:plc:x/space/com.example.other/x"
+	in["space"] = "at:space/did:plc:x/com.example.other/x"
 	if status, _ := f.call(t, "POST", "/api/search", f.bob, in); status != 400 {
 		t.Fatalf("other space type: %d", status)
 	}
@@ -103,7 +103,7 @@ func TestGraphRelaysTheSpacesGraph(t *testing.T) {
 	if status, _ := f.call(t, "GET", "/api/graph"+q("space", f.net.Space), f.mallory, nil); status != 403 {
 		t.Fatalf("non-member: %d", status)
 	}
-	if status, _ := f.call(t, "GET", "/api/graph"+q("space", "at://did:plc:x/space/com.example.other/x"), f.bob, nil); status != 400 {
+	if status, _ := f.call(t, "GET", "/api/graph"+q("space", "at:space/did:plc:x/com.example.other/x"), f.bob, nil); status != 400 {
 		t.Fatalf("other space type: %d", status)
 	}
 }

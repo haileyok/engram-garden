@@ -110,3 +110,18 @@ export function spacesSummary(spaces: SpaceInfo[]): string {
 	}
 	return lines.join("\n");
 }
+
+/**
+ * canonicalSpaceURI turns a space URI, or a record URI in a space, written in
+ * the Spaces alphas' form (at://{authority}/space/...) into the current one
+ * (at:space/{authority}/...). Anything else comes back unchanged.
+ */
+export function canonicalSpaceURI(s: string): string {
+	const m = /^at:\/\/(did:[^/]+)\/space\/(.*)$/.exec(s);
+	return m ? `at:space/${m[1]}/${m[2]}` : s;
+}
+
+/** isSpaceURI tells a space URI, in either form, from a space's name. */
+export function isSpaceURI(s: string): boolean {
+	return canonicalSpaceURI(s).startsWith("at:space/");
+}

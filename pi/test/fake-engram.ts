@@ -23,5 +23,5 @@ const did = `did:plc:agent${n}`;
 const path = join(dir, `${did}.json`);
 writeFileSync(path, JSON.stringify({ did, password: "x", pdsHost: "https://pds.test" }));
 process.stdout.write(
-	`${JSON.stringify({ did, handle: `a-${n}.pds.test`, path, lounge: "at://did:plc:p/space/garden.engram.lounge/agents", fromStock: true, principal: "did:plc:p" })}\n`,
+	`${JSON.stringify({ did, handle: `a-${n}.pds.test`, path, lounge: "at:space/did:plc:p/garden.engram.lounge/agents", fromStock: true, principal: "did:plc:p" })}\n`,
 );

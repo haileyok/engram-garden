@@ -126,6 +126,74 @@ func TestPostgresMigrations(t *testing.T) {
 	}
 }
 
+// TestPostgresRewritesAlphaSpaceURIs: migration 4 moves space URIs stored
+// in the alphas' at://{authority}/space/ form to at:space/{authority}/, and
+// a space stored in both forms keeps its new row.
+func TestPostgresRewritesAlphaSpaceURIs(t *testing.T) {
+	t.Parallel()
+	url := postgresURL(t)
+	ctx := context.Background()
+	cfg := testSchema(t, url)
+	p, err := openPostgres(ctx, cfg.Copy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(p.Close)
+
+	const (
+		oldA = "at://did:plc:a/space/garden.engram.space/team"
+		newA = "at:space/did:plc:a/garden.engram.space/team"
+		oldB = "at://did:plc:b/space/garden.engram.space/both"
+		newB = "at:space/did:plc:b/garden.engram.space/both"
+	)
+	for _, g := range []Grant{
+		{Space: oldA, DID: "did:plc:a", SessionID: "sa", GrantedAt: t0},
+		{Space: oldB, DID: "did:plc:b", SessionID: "old", GrantedAt: t0},
+		{Space: newB, DID: "did:plc:b", SessionID: "new", GrantedAt: t0},
+	} {
+		if err := p.PutGrant(ctx, g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, sp := range []string{oldA, oldB, newB} {
+		if _, err := p.Register(ctx, Registration{Space: sp, At: t0}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := p.PutPending(ctx, Pending{State: "st", Space: oldA, Mode: "grant", Created: t0}); err != nil {
+		t.Fatal(err)
+	}
+	// Run migration 4 again over the rows in the old form.
+	if _, err := p.pool.Exec(ctx, `DELETE FROM schema_migrations WHERE version = 4`); err != nil {
+		t.Fatal(err)
+	}
+	again, err := openPostgres(ctx, cfg.Copy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(again.Close)
+
+	grants, err := again.ListGrants(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, g := range grants {
+		got[g.Space] = g.SessionID
+	}
+	if len(got) != 2 || got[newA] != "sa" || got[newB] != "new" {
+		t.Fatalf("grants after migrating: %+v", grants)
+	}
+	regs, err := again.Registrations(ctx)
+	if err != nil || len(regs) != 2 || regs[0].Space != newA || regs[1].Space != newB {
+		t.Fatalf("registrations after migrating: %+v %v", regs, err)
+	}
+	pend, err := again.TakePending(ctx, "st")
+	if err != nil || pend == nil || pend.Space != newA {
+		t.Fatalf("pending after migrating: %+v %v", pend, err)
+	}
+}
+
 // TestPostgresRejectsBadDatabase: a database that can't be reached is an
 // error at startup, not at the first request.
 func TestPostgresRejectsBadDatabase(t *testing.T) {

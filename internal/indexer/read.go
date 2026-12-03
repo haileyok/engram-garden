@@ -13,6 +13,7 @@ import (
 	"github.com/ipfs/go-cid"
 
 	"github.com/haileyok/engram-garden/internal/spaceclient"
+	"github.com/haileyok/engram-garden/internal/spaceuri"
 )
 
 // Reader reads members' repos in a space and verifies what it reads against
@@ -218,7 +219,7 @@ type Writer struct {
 
 // ListWriters lists the space's whole writer set at its authority.
 func (rd *Reader) ListWriters(ctx context.Context, spaceURI string) ([]Writer, error) {
-	ref, err := space.ParseRef(spaceURI)
+	ref, err := spaceuri.Parse(spaceURI)
 	if err != nil {
 		return nil, err
 	}

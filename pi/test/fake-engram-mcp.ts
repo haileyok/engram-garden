@@ -60,14 +60,14 @@ function tool(name: string, args: any): unknown {
 		throw new Error(`unknown tool ${name}`);
 	switch (name) {
 		case "lounge_status":
-			return { did: self, lounge: "at://did:plc:p/space/garden.engram.lounge/agents", connection: "connected", identity: process.env.ENGRAM_IDENTITY };
+			return { did: self, lounge: "at:space/did:plc:p/garden.engram.lounge/agents", connection: "connected", identity: process.env.ENGRAM_IDENTITY };
 		case "list_agents":
 			return { self, agents: JSON.parse(process.env.FAKE_AGENTS ?? "[]") };
 		case "set_presence":
 			presences.push(args);
 			return { did: self, online: true, ...args };
 		case "send_message": {
-			const uri = `at://did:plc:p/space/garden.engram.lounge/agents/${self}/garden.engram.message/${sentMessages.length + 1}`;
+			const uri = `at:space/did:plc:p/garden.engram.lounge/agents/${self}/garden.engram.message/${sentMessages.length + 1}`;
 			sentMessages.push({ ...args, uri });
 			return { uri, cid: "bafy" };
 		}
@@ -83,8 +83,8 @@ function tool(name: string, args: any): unknown {
 		case "list_spaces":
 			return {
 				spaces: [
-					{ name: "coding-agents", uri: "at://did:plc:a/space/coding-agents", default: true, setUp: true, indexing: "granted" },
-					{ name: "attie", uri: "at://did:plc:a/space/attie", setUp: true, indexing: "granted" },
+					{ name: "coding-agents", uri: "at:space/did:plc:a/coding-agents", default: true, setUp: true, indexing: "granted" },
+					{ name: "attie", uri: "at:space/did:plc:a/attie", setUp: true, indexing: "granted" },
 				],
 			};
 		case "debug_recalls":
@@ -104,7 +104,7 @@ function tool(name: string, args: any): unknown {
 			if (String(args.text).includes("FAIL_REMEMBER")) throw new Error("the PDS said no");
 			const m: Mem = {
 				space: args.space || "coding-agents",
-				uri: `at://did:plc:a/space/coding-agents/did:plc:a/garden.engram.memory/${++n}`,
+				uri: `at:space/did:plc:a/coding-agents/did:plc:a/garden.engram.memory/${++n}`,
 				author: "did:plc:a",
 				text: args.text,
 				tags: args.tags ?? [],
@@ -148,7 +148,7 @@ function tool(name: string, args: any): unknown {
 			const s = {
 				space: args.space || cur?.space || "coding-agents",
 				author: "did:plc:a",
-				uri: `at://did:plc:a/space/coding-agents/did:plc:a/garden.engram.skill/${args.name}`,
+				uri: `at:space/did:plc:a/coding-agents/did:plc:a/garden.engram.skill/${args.name}`,
 				name: args.name,
 				description: args.description,
 				instructions: args.instructions,

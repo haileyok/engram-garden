@@ -262,12 +262,17 @@ func TestAgentsRememberAndRecall(t *testing.T) {
 	if out := bob.mustRun("get", uri); !strings.Contains(out, "attie deploys") {
 		t.Fatalf("get: %s", out)
 	}
+	// A URI saved before atproto 0.6.0 is in the alphas' at:// form.
+	alpha := "at://" + strings.Replace(strings.TrimPrefix(uri, "at:space/"), "/", "/space/", 1)
+	if out := bob.mustRun("get", alpha); !strings.Contains(out, "attie deploys") || !strings.Contains(out, uri) {
+		t.Fatalf("get by the alpha URI %s: %s", alpha, out)
+	}
 
 	// Only the author can forget a memory.
 	if code, _, errOut := bob.run("forget", uri); code != 1 || !strings.Contains(errOut, "only forget your own") {
 		t.Fatalf("bob forgetting alice's memory: %d %s", code, errOut)
 	}
-	alice.mustRun("forget", uri)
+	alice.mustRun("forget", alpha)
 	w.deliver("did:plc:alice")
 	if code, out, _ := bob.run("get", uri, "--json"); code != 1 || !strings.Contains(out, `"error"`) {
 		t.Fatalf("forgotten memory: %d %s", code, out)
@@ -481,7 +486,7 @@ func TestRunningASpaceFromCLI(t *testing.T) {
 	if out := a.mustRun("login", "--handle", "authority.test"); !strings.Contains(out, "engram create <name>") {
 		t.Fatalf("login with no spaces: %s", out)
 	}
-	if out := a.mustRun("create", "runbooks"); !strings.Contains(out, "Created at://did:plc:authority/space/garden.engram.space/runbooks") || !strings.Contains(out, "your default space") {
+	if out := a.mustRun("create", "runbooks"); !strings.Contains(out, "Created at:space/did:plc:authority/garden.engram.space/runbooks") || !strings.Contains(out, "your default space") {
 		t.Fatalf("create: %s", out)
 	}
 	if s, _ := agent.LoadSettings(a.path, nil); len(s.Spaces) != 1 || s.Spaces[0].Name != "runbooks" {
@@ -629,7 +634,7 @@ func TestSpaceTheAppviewCantRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := a.mustRun("remember", "staging deploys need a vpn")
-	for _, want := range []string{"Remembered: at://", "Stored, but the appview can't read this space", "did:plc:authority", "engram index --space memory"} {
+	for _, want := range []string{"Remembered: at:space/", "Stored, but the appview can't read this space", "did:plc:authority", "engram index --space memory"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("remember lacks %q: %s", want, out)
 		}

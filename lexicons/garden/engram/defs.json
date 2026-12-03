@@ -8,7 +8,7 @@
       "properties": {
         "uri": {
           "type": "string",
-          "description": "The memory's space record URI: at://{authority}/space/{spaceType}/{skey}/{author}/garden.engram.memory/{rkey}."
+          "description": "The memory's space record URI: at:space/{authority}/{spaceType}/{skey}/{author}/garden.engram.memory/{rkey}."
         },
         "cid": { "type": "string", "format": "cid" },
         "author": { "type": "string", "format": "did" },

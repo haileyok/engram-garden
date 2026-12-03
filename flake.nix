@@ -20,7 +20,7 @@
           pname = "engram";
           inherit version;
           src = self;
-          vendorHash = "sha256-KP26AiV4HEnM1+rjaSIHoOnui/pRcz3P9PwVSncf++A=";
+          vendorHash = "sha256-MqkAlwkuR25Ile3cO/gzmKR0M3IAxizENfu5OyeIdK8=";
           subPackages = [ "cmd/engram" "cmd/engram-mcp" ];
           env.CGO_ENABLED = 0;
           ldflags = [ "-s" "-w" ];

@@ -10,8 +10,8 @@ from engram_garden import lex
 from .conftest import make_settings
 from .fakes import AGENT_DID, APPVIEW_DID, AUTHORITY_DID, MODEL, SPACE, World
 
-SPACE2 = f"at://{AUTHORITY_DID}/space/garden.engram.space/runbooks"
-SPACE3 = f"at://{AUTHORITY_DID}/space/garden.engram.space/private"
+SPACE2 = f"at:space/{AUTHORITY_DID}/garden.engram.space/runbooks"
+SPACE3 = f"at:space/{AUTHORITY_DID}/garden.engram.space/private"
 
 
 @pytest.fixture

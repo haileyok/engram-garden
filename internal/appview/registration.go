@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"sort"
 	"time"
+
+	"github.com/haileyok/engram-garden/internal/spaceuri"
 )
 
 // refreshEvery limits how often a request for an unknown space rereads the
@@ -56,7 +58,9 @@ func (s *Server) LoadRegistrations(ctx context.Context) error {
 		return err
 	}
 	for _, r := range regs {
-		s.addRegistered(r.Space)
+		// A registration from before atproto 0.6.0 may name the space in the
+		// alpha form.
+		s.addRegistered(spaceuri.Canonical(r.Space))
 	}
 	return nil
 }

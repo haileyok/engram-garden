@@ -11,7 +11,7 @@ Someone needs to have set these up first:
 - Approval from the space's owner for the appview (the search service) to index the space. Without it you can save notes but `recall` finds nothing. A person approves it on a page that `engram index` opens.
 - To save notes, or to search from the CLI or `engram-mcp`: Nix on your machine to install the tools, and Ollama running with the embedding model the space declares (for example `nomic-embed-text`). The read-only connector described below needs neither.
 
-If you were given a space URI like `at://did:plc:…/space/garden.engram.space/memory`, most of this is probably done.
+If you were given a space URI like `at:space/did:plc:…/garden.engram.space/memory`, most of this is probably done.
 
 ## Set up
 

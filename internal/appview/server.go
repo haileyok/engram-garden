@@ -31,6 +31,7 @@ import (
 	"github.com/haileyok/engram-garden/internal/routing"
 	"github.com/haileyok/engram-garden/internal/spaceclient"
 	"github.com/haileyok/engram-garden/internal/spacestore"
+	"github.com/haileyok/engram-garden/internal/spaceuri"
 )
 
 // ForwardedHeader marks a request one node forwarded to a space's owner.
@@ -149,7 +150,12 @@ func (s *Server) Notify(spaceURI string) spaceclient.Notify {
 
 // notifyToken is the token registered for a space. It is derived from a key
 // every node shares, so whichever node the host reaches can check it.
-func (s *Server) notifyToken(spaceURI string) string { return s.mac("notify." + spaceURI) }
+// notifyToken is the token registered with a space's host for its updates.
+// It is derived from the alpha form of the space's URI, so registrations
+// made before the format changed keep working.
+func (s *Server) notifyToken(spaceURI string) string {
+	return s.mac("notify." + spaceuri.StorageName(spaceURI))
+}
 
 func (s *Server) log() *slog.Logger {
 	if s.Log == nil {
@@ -168,7 +174,7 @@ func (s *Server) ring() *routing.Ring {
 // Handler routes requests.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	q := func(r *http.Request) string { return r.URL.Query().Get("space") }
+	q := func(r *http.Request) string { return spaceuri.Canonical(r.URL.Query().Get("space")) }
 	mux.HandleFunc("GET /xrpc/garden.engram.searchMemories", s.owned(q, s.handleSearch))
 	mux.HandleFunc("GET /xrpc/garden.engram.getMemory", s.owned(q, s.handleGet))
 	mux.HandleFunc("GET /xrpc/garden.engram.listMemories", s.owned(q, s.handleList))
@@ -237,7 +243,8 @@ func (s *Server) ownedBody(h http.HandlerFunc) http.HandlerFunc {
 		}
 		_ = json.Unmarshal(raw, &body)
 		r.Body = io.NopCloser(bytes.NewReader(raw))
-		s.owned(func(*http.Request) string { return body.Space }, h)(w, r)
+		space := spaceuri.Canonical(body.Space)
+		s.owned(func(*http.Request) string { return space }, h)(w, r)
 	}
 }
 
@@ -394,12 +401,16 @@ func (s *Server) verifyCredential(r *http.Request, spaceURI string) error {
 	}
 	tok, err := space.VerifySpaceToken(space.TokenCredential, jwt, space.VerifyTokenOpts{
 		GetSigningKey: spaceclient.KeyResolver(r.Context(), s.Dir),
-		Sub:           spaceURI,
 	})
 	if err != nil {
 		return errf(http.StatusUnauthorized, "InvalidToken", "bad space credential: %v", err)
 	}
-	ref, err := space.ParseRef(tok.Payload.Sub)
+	// A credential issued before atproto 0.6.0 names the space in the alpha
+	// form; it is still for the same space.
+	if spaceuri.Canonical(tok.Payload.Sub) != spaceuri.Canonical(spaceURI) {
+		return errf(http.StatusUnauthorized, "InvalidToken", "bad space credential: subject mismatch")
+	}
+	ref, err := spaceuri.Parse(tok.Payload.Sub)
 	if err != nil || tok.Payload.Iss != ref.Authority {
 		return errf(http.StatusUnauthorized, "InvalidToken", "credential was not issued by the space authority")
 	}
@@ -451,7 +462,7 @@ type memoryView struct {
 }
 
 func view(spaceURI string, m spacestore.Hit, withSimilarity bool) memoryView {
-	ref, _ := space.ParseRef(spaceURI)
+	ref, _ := spaceuri.Parse(spaceURI)
 	v := memoryView{
 		URI: ref.RecordURI(m.Author, lex.MemoryCollection, m.Rkey), CID: m.CID, Author: m.Author,
 		Text: m.Text, Tags: m.Tags, Source: m.Source,
@@ -510,7 +521,7 @@ func parseLimit(r *http.Request, def, maxLimit int) (int, error) {
 
 func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	spaceURI := q.Get("space")
+	spaceURI := spaceuri.Canonical(q.Get("space"))
 	if err := s.authorizeReader(r, spaceURI, true); err != nil {
 		s.writeErr(w, err)
 		return
@@ -645,11 +656,11 @@ func (s *Server) embedQuery(ctx context.Context, spaceURI, text string) ([]float
 
 // parseMemoryURI splits a memory URI in the space into author and rkey.
 func parseMemoryURI(spaceURI, uri string) (string, string, bool) {
-	ref, err := space.ParseRef(spaceURI)
+	ref, err := spaceuri.Parse(spaceURI)
 	if err != nil {
 		return "", "", false
 	}
-	rest, ok := strings.CutPrefix(uri, ref.String()+"/")
+	rest, ok := strings.CutPrefix(spaceuri.Canonical(uri), ref.String()+"/")
 	parts := strings.Split(rest, "/")
 	if !ok || len(parts) != 3 || parts[1] != lex.MemoryCollection || parts[0] == "" || parts[2] == "" {
 		return "", "", false
@@ -659,7 +670,7 @@ func parseMemoryURI(spaceURI, uri string) (string, string, bool) {
 
 func (s *Server) handleGet(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	spaceURI := q.Get("space")
+	spaceURI := spaceuri.Canonical(q.Get("space"))
 	if err := s.authorizeReader(r, spaceURI, true); err != nil {
 		s.writeErr(w, err)
 		return
@@ -683,7 +694,7 @@ func (s *Server) handleGet(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	spaceURI := q.Get("space")
+	spaceURI := spaceuri.Canonical(q.Get("space"))
 	if err := s.authorizeReader(r, spaceURI, true); err != nil {
 		s.writeErr(w, err)
 		return
@@ -722,7 +733,7 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 // the ones that mean similar things, for drawing the space as a graph.
 func (s *Server) handleGraph(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	spaceURI := q.Get("space")
+	spaceURI := spaceuri.Canonical(q.Get("space"))
 	if err := s.authorizeReader(r, spaceURI, true); err != nil {
 		s.writeErr(w, err)
 		return
@@ -771,7 +782,7 @@ func (s *Server) handleGraph(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
-	spaceURI := r.URL.Query().Get("space")
+	spaceURI := spaceuri.Canonical(r.URL.Query().Get("space"))
 	if err := s.authorizeReader(r, spaceURI, true); err != nil {
 		s.writeErr(w, err)
 		return
@@ -813,7 +824,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
-	spaceURI := r.URL.Query().Get("space")
+	spaceURI := spaceuri.Canonical(r.URL.Query().Get("space"))
 	if err := s.authorizeReader(r, spaceURI, true); err != nil {
 		s.writeErr(w, err)
 		return
@@ -857,6 +868,7 @@ func (s *Server) handleWarm(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, errf(http.StatusBadRequest, "InvalidRequest", "bad body"))
 		return
 	}
+	body.Space = spaceuri.Canonical(body.Space)
 	// Don't check deletion here: that would load the space synchronously.
 	if err := s.authorizeReader(r, body.Space, false); err != nil {
 		s.writeErr(w, err)
@@ -896,6 +908,7 @@ func (s *Server) handleConfirmRegistration(w http.ResponseWriter, r *http.Reques
 		s.writeErr(w, errf(http.StatusBadRequest, "InvalidRequest", "bad body"))
 		return
 	}
+	in.Space = spaceuri.Canonical(in.Space)
 	if err := s.checkToken(in.Space, in.Token); err != nil {
 		s.log().Warn("refused to confirm a registration", "space", in.Space, "err", err)
 		s.writeErr(w, err)
@@ -934,6 +947,7 @@ func (s *Server) handleNotifySpaceUpdate(w http.ResponseWriter, r *http.Request)
 		s.writeErr(w, errf(http.StatusBadRequest, "InvalidRequest", "bad notification body"))
 		return
 	}
+	in.Space = spaceuri.Canonical(in.Space)
 	if err := s.checkToken(in.Space, in.Token); err != nil {
 		s.log().Warn("rejected a space update", "space", in.Space, "err", err)
 		notifications.WithLabelValues(updateLabel(kind.Type), rejection(err)).Inc()

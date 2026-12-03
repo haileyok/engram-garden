@@ -11,11 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/haileyok/cocoon/space"
-
 	"github.com/haileyok/engram-garden/internal/embed"
 	"github.com/haileyok/engram-garden/internal/lex"
 	"github.com/haileyok/engram-garden/internal/spaceclient"
+	"github.com/haileyok/engram-garden/internal/spaceuri"
 )
 
 // Spaces is an agent's access to the memory spaces it uses: one account,
@@ -120,17 +119,6 @@ func label(out MemoriesOut, name string) MemoriesOut {
 	return out
 }
 
-// spaceOfURI is the space a record URI is in:
-// at://{authority}/space/{type}/{skey}/{author}/{collection}/{rkey}.
-func spaceOfURI(uri string) (string, error) {
-	rest, ok := strings.CutPrefix(uri, "at://")
-	parts := strings.Split(rest, "/")
-	if !ok || len(parts) != 7 || parts[1] != "space" {
-		return "", fmt.Errorf("%q is not a record URI in a memory space", uri)
-	}
-	return "at://" + strings.Join(parts[:4], "/"), nil
-}
-
 // Remember stores a memory in a space (default: the default space).
 func (s *Spaces) Remember(ctx context.Context, in RememberIn) (RememberOut, error) {
 	a, e, err := s.Agent(in.Space)
@@ -176,7 +164,7 @@ func indexingProblem(a *Agent, e SpaceEntry, state string) string {
 		why = "the appview's access to it has stopped working"
 	}
 	todo := "Its authority must approve indexing: in the web app, or with `engram index --space " + e.Name + "`."
-	if ref, err := space.ParseRef(e.URI); err == nil {
+	if ref, err := spaceuri.Parse(e.URI); err == nil {
 		if ref.Authority == a.Client.DID().String() {
 			todo = "This account governs it: run `engram index --space " + e.Name + "` (or use the index_space tool) and open the link it gives, signed in as this account."
 		} else {
@@ -340,7 +328,7 @@ func MergeRanked(lists []MemoriesOut) ([]Memory, string) {
 
 // Get fetches a memory by URI, from whichever space the URI is in.
 func (s *Spaces) Get(ctx context.Context, in GetIn) (GetOut, error) {
-	sp, err := spaceOfURI(in.URI)
+	sp, err := spaceuri.SpaceOfRecord(in.URI)
 	if err != nil {
 		return GetOut{}, err
 	}
@@ -348,6 +336,7 @@ func (s *Spaces) Get(ctx context.Context, in GetIn) (GetOut, error) {
 	if err != nil {
 		return GetOut{}, err
 	}
+	in.URI = spaceuri.Canonical(in.URI)
 	out, err := a.Get(ctx, in)
 	out.Memory.Space = e.Name
 	return out, err
@@ -369,7 +358,7 @@ func (s *Spaces) List(ctx context.Context, in ListIn) (MemoriesOut, error) {
 
 // Forget deletes one of the agent's own memories, by URI.
 func (s *Spaces) Forget(ctx context.Context, in ForgetIn) (ForgetOut, error) {
-	sp, err := spaceOfURI(in.URI)
+	sp, err := spaceuri.SpaceOfRecord(in.URI)
 	if err != nil {
 		return ForgetOut{}, err
 	}
@@ -377,6 +366,7 @@ func (s *Spaces) Forget(ctx context.Context, in ForgetIn) (ForgetOut, error) {
 	if err != nil {
 		return ForgetOut{}, err
 	}
+	in.URI = spaceuri.Canonical(in.URI)
 	return a.Forget(ctx, in)
 }
 

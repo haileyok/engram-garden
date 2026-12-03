@@ -70,7 +70,7 @@ export function NewSpace() {
           <label htmlFor="name">Name</label>
           <input id="name" value={name} onChange={(e) => setName(e.target.value)} disabled={!!steps} />
           <p className="muted small">
-            The space will be <code>at://{session.did}/space/garden.engram.space/{name || "…"}</code>. Only
+            The space will be <code>at:space/{session.did}/garden.engram.space/{name || "…"}</code>. Only
             members you add can read it.
           </p>
           {!nameOk && name && <p className="error">Use letters, digits and . _ ~ : - only.</p>}

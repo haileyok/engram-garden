@@ -16,7 +16,7 @@ from . import lex, vec
 from . import space as spacelib
 from .embed import Provider
 from .errors import EngramError, ModelMismatchError, XrpcError, is_error
-from .space import Ref
+from .space import Ref, canonical_uri
 from .spaceclient import Client
 
 log = logging.getLogger("engram_garden")
@@ -423,6 +423,7 @@ class Agent:
     def parse_uri(self, uri: str) -> tuple[str, str, str]:
         """Split a space record URI into author, collection and rkey."""
         prefix = str(Ref.parse(self.space)) + "/"
+        uri = canonical_uri(uri)
         parts = uri.removeprefix(prefix).split("/") if uri.startswith(prefix) else []
         if len(parts) != 3 or not all(parts):
             raise EngramError(f"{uri!r} is not a record URI in {self.space}")

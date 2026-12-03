@@ -14,7 +14,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from .errors import SettingsError
-from .space import Ref
+from .space import Ref, canonical_uri, is_space_uri
 
 DEFAULT_APPVIEW_URL = "https://api.engram.garden"
 
@@ -158,6 +158,7 @@ class Settings:
     # ---- spaces ----
 
     def _entry(self, name_or_uri: str) -> int:
+        name_or_uri = canonical_uri(name_or_uri)
         for i, e in enumerate(self.spaces):
             if name_or_uri in (e.name, e.uri):
                 return i
@@ -166,7 +167,7 @@ class Settings:
     def add_space(self, uri: str, name: str = "") -> SpaceEntry:
         """Add a space, named name (or, if empty, after its key). One already added keeps its entry."""
         try:
-            Ref.parse(uri)
+            uri = str(Ref.parse(uri))
         except ValueError as e:
             raise SettingsError(f"space {uri!r}: {e}") from None
         if name:
@@ -199,8 +200,8 @@ class Settings:
         """Make a space the default, adding it first if it's a URI not yet added."""
         i = self._entry(name_or_uri)
         if i < 0:
-            if not name_or_uri.startswith("at://"):
-                raise SettingsError(f"no space named {name_or_uri!r}: use its at:// URI to add it")
+            if not is_space_uri(name_or_uri):
+                raise SettingsError(f"no space named {name_or_uri!r}: use its at:space/ URI to add it")
             e = self.add_space(name_or_uri)
             self.default_space = e.name
             return e
@@ -234,12 +235,12 @@ class Settings:
         i = self._entry(name_or_uri)
         if i >= 0:
             return self.spaces[i]
-        if name_or_uri.startswith("at://"):
+        if is_space_uri(name_or_uri):
             try:
-                Ref.parse(name_or_uri)
+                ref = Ref.parse(name_or_uri)
             except ValueError as e:
                 raise SettingsError(f"space {name_or_uri!r}: {e}") from None
-            return SpaceEntry(name=_space_key(name_or_uri), uri=name_or_uri)
+            return SpaceEntry(name=ref.skey, uri=str(ref))
         raise SettingsError(f"no space named {name_or_uri!r}")
 
     # ---- appview ----
@@ -392,7 +393,10 @@ def load_settings(
             d = json.loads(raw)
         except ValueError as e:
             raise SettingsError(f"{p}: {e}") from None
-        s.spaces = [SpaceEntry(name=e.get("name", ""), uri=e.get("uri", "")) for e in d.get("spaces", []) or []]
+        # Files from before atproto 0.6.0 hold space URIs in the alphas' form.
+        s.spaces = [
+            SpaceEntry(name=e.get("name", ""), uri=canonical_uri(e.get("uri", ""))) for e in d.get("spaces", []) or []
+        ]
         s.default_space = d.get("defaultSpace", "")
         s.appview_url = d.get("appviewUrl", "")
         s.appview_did = d.get("appviewDid", "")

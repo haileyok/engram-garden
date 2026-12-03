@@ -24,6 +24,7 @@ import (
 	"github.com/haileyok/engram-garden/internal/embed"
 	"github.com/haileyok/engram-garden/internal/lex"
 	"github.com/haileyok/engram-garden/internal/spaceclient"
+	"github.com/haileyok/engram-garden/internal/spaceuri"
 	"github.com/haileyok/engram-garden/internal/vec"
 )
 
@@ -64,7 +65,7 @@ func (t *Agent) log() *slog.Logger {
 // ---- the space's model ----
 
 func (t *Agent) authority() (string, error) {
-	ref, err := space.ParseRef(t.Space)
+	ref, err := spaceuri.Parse(t.Space)
 	if err != nil {
 		return "", err
 	}
@@ -98,7 +99,7 @@ func (t *Agent) Config(ctx context.Context, refresh bool) (*lex.Config, error) {
 		CID   string          `json:"cid"`
 	}
 	params := url.Values{"space": {t.Space}, "repo": {auth}, "collection": {lex.ConfigCollection}, "rkey": {lex.ConfigRkey}}
-	ref, err := space.ParseRef(t.Space)
+	ref, err := spaceuri.Parse(t.Space)
 	if err != nil {
 		return nil, err
 	}
@@ -485,11 +486,11 @@ func (t *Agent) Forget(ctx context.Context, in ForgetIn) (ForgetOut, error) {
 
 // parseURI splits a space record URI into author, collection and rkey.
 func (t *Agent) parseURI(uri string) (string, string, string, error) {
-	ref, err := space.ParseRef(t.Space)
+	ref, err := spaceuri.Parse(t.Space)
 	if err != nil {
 		return "", "", "", err
 	}
-	rest, ok := strings.CutPrefix(uri, ref.String()+"/")
+	rest, ok := strings.CutPrefix(spaceuri.Canonical(uri), ref.String()+"/")
 	parts := strings.Split(rest, "/")
 	if !ok || len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
 		return "", "", "", fmt.Errorf("%q is not a record URI in %s", uri, t.Space)

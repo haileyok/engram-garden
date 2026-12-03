@@ -25,6 +25,7 @@ import (
 	"github.com/haileyok/engram-garden/internal/metrics"
 	"github.com/haileyok/engram-garden/internal/spaceclient"
 	"github.com/haileyok/engram-garden/internal/spacestore"
+	"github.com/haileyok/engram-garden/internal/spaceuri"
 )
 
 // Collection is the record type indexed as memories.
@@ -116,7 +117,7 @@ func (ix *Indexer) SyncSpace(ctx context.Context, spaceURI string) (err error) {
 }
 
 func (ix *Indexer) syncSpaceOnce(ctx context.Context, spaceURI string) error {
-	ref, err := space.ParseRef(spaceURI)
+	ref, err := spaceuri.Parse(spaceURI)
 	if err != nil {
 		return err
 	}
@@ -383,7 +384,7 @@ func (ix *Indexer) reader() *Reader {
 }
 
 func (ix *Indexer) syncIncremental(ctx context.Context, spaceURI, did string, st spacestore.RepoPosition, spaceRev string, fresh bool) error {
-	ref, _ := space.ParseRef(spaceURI)
+	ref, _ := spaceuri.Parse(spaceURI)
 	want := func(coll, rkey string) bool {
 		isConfig := did == ref.Authority && coll == lex.ConfigCollection && rkey == lex.ConfigRkey
 		return coll == Collection || isConfig
@@ -516,7 +517,7 @@ func (ix *Indexer) syncFull(ctx context.Context, spaceURI, did, spaceRev string,
 		return err
 	}
 
-	ref, _ := space.ParseRef(spaceURI)
+	ref, _ := spaceuri.Parse(spaceURI)
 	if did == ref.Authority {
 		var cfgRec map[string]any
 		for _, r := range records {

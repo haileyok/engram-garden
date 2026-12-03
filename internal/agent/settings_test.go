@@ -4,15 +4,63 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
 
 const (
-	spaceA = "at://did:plc:a/space/garden.engram.space/team"
-	spaceB = "at://did:plc:b/space/garden.engram.space/team"
-	spaceC = "at://did:plc:a/space/garden.engram.space/personal"
+	spaceA = "at:space/did:plc:a/garden.engram.space/team"
+	spaceB = "at:space/did:plc:b/garden.engram.space/team"
+	spaceC = "at:space/did:plc:a/garden.engram.space/personal"
 )
+
+// alphaURI is a space URI in the form of the Spaces alphas, which settings
+// files written before atproto 0.6.0 hold.
+func alphaURI(uri string) string {
+	did, rest, _ := strings.Cut(strings.TrimPrefix(uri, "at:space/"), "/")
+	return "at://" + did + "/space/" + rest
+}
+
+func TestSettingsReadAlphaSpaceURIs(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "config.json")
+	lounge := "at:space/did:plc:a/garden.engram.lounge/home"
+	raw := `{"spaces": [{"name": "team", "uri": "` + alphaURI(spaceA) + `"}], "defaultSpace": "team", "lounge": "` + alphaURI(lounge) + `", "account": {"handle": "a.test"}}`
+	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := LoadSettings(path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Spaces) != 1 || s.Spaces[0].URI != spaceA || s.Lounge != lounge {
+		t.Fatalf("loaded: %+v", s)
+	}
+	for _, uri := range []string{spaceA, alphaURI(spaceA)} {
+		if e, err := s.Resolve(uri); err != nil || e.Name != "team" {
+			t.Fatalf("Resolve(%s) = %+v, %v", uri, e, err)
+		}
+	}
+	if e, err := s.Resolve(alphaURI(spaceC)); err != nil || e.URI != spaceC {
+		t.Fatalf("a space not set up, in the alpha form: %+v, %v", e, err)
+	}
+	if e, err := s.AddSpace(alphaURI(spaceA), ""); err != nil || e.Name != "team" || len(s.Spaces) != 1 {
+		t.Fatalf("adding it again in the alpha form: %+v, %v (%d spaces)", e, err, len(s.Spaces))
+	}
+	if e, err := s.UseSpace(alphaURI(spaceB)); err != nil || e.URI != spaceB {
+		t.Fatalf("UseSpace in the alpha form: %+v, %v", e, err)
+	}
+
+	env := map[string]string{"ENGRAM_SPACES": "mine=" + alphaURI(spaceC), "ENGRAM_LOUNGE": alphaURI(lounge)}
+	s, err = LoadSettings(path, func(k string) string { return env[k] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Spaces) != 1 || s.Spaces[0].URI != spaceC || s.Lounge != lounge {
+		t.Fatalf("from the environment: %+v", s)
+	}
+}
 
 func TestSettingsSaveAndLoad(t *testing.T) {
 	t.Parallel()
@@ -92,7 +140,7 @@ func TestSettingsSpaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, bad := range []string{"all", "a/b", "at:x", " "} {
-		if _, err := s.AddSpace("at://did:plc:z/space/garden.engram.space/x", bad); err == nil {
+		if _, err := s.AddSpace("at:space/did:plc:z/garden.engram.space/x", bad); err == nil {
 			t.Errorf("name %q accepted", bad)
 		}
 	}
@@ -117,7 +165,7 @@ func TestSettingsSpaces(t *testing.T) {
 		}
 	}
 	// A URI that isn't configured still resolves, for a one-off use.
-	other := "at://did:plc:z/space/garden.engram.space/other"
+	other := "at:space/did:plc:z/garden.engram.space/other"
 	if got, err := s.Resolve(other); err != nil || got.URI != other || got.Name != "other" {
 		t.Errorf("unconfigured URI: %+v %v", got, err)
 	}

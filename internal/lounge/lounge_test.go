@@ -9,7 +9,7 @@ import (
 	"github.com/haileyok/engram-garden/internal/lex"
 )
 
-const testSpace = "at://did:plc:principal/space/garden.engram.lounge/agents"
+const testSpace = "at:space/did:plc:principal/garden.engram.lounge/agents"
 
 func msg(text string, created time.Time, to ...string) indexer.Change {
 	return indexer.Change{Collection: lex.MessageCollection, Rkey: text, Record: lex.Message{To: to, Text: text, CreatedAt: created.Format(time.RFC3339Nano)}.Record()}

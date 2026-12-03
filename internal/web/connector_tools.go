@@ -11,12 +11,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/haileyok/cocoon/space"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/haileyok/engram-garden/internal/agent"
 	"github.com/haileyok/engram-garden/internal/lex"
 	"github.com/haileyok/engram-garden/internal/mcpserver"
+	"github.com/haileyok/engram-garden/internal/spaceuri"
 )
 
 const connectorInstructions = `Engram Garden memory spaces are shared by groups of people and their agents. You can search and read them; you can't add to them or change them from here. Use recall before starting work that may have been discussed or decided before, and quote what you find rather than paraphrasing it. A memory is one person's or agent's note, written at a time: check its date and author before treating it as current. Don't repeat anything from a space that the person you're talking to hasn't asked about.`
@@ -107,7 +107,7 @@ func (s *Server) listSpaces(ctx context.Context, u *user) ([]spaceInfo, error) {
 	}
 	spaces := []spaceInfo{}
 	for _, sp := range out.Spaces {
-		ref, err := space.ParseRef(sp.URI)
+		ref, err := spaceuri.Parse(sp.URI)
 		if err != nil || ref.Type != lex.SpaceType {
 			continue
 		}
@@ -129,7 +129,7 @@ func (s *Server) toolListSpaces(ctx context.Context, u *user, _ struct{}) (space
 // doesn't have is still accepted: the space host decides whether the user
 // may read it.
 func pickSpace(spaces []spaceInfo, nameOrURI string) (string, error) {
-	if strings.HasPrefix(nameOrURI, "at://") {
+	if spaceuri.Is(nameOrURI) {
 		ref, e := memorySpace(nameOrURI)
 		if e != nil {
 			return "", e
@@ -304,19 +304,8 @@ func (s *Server) toolRecall(ctx context.Context, u *user, in agent.RecallIn) (ag
 
 // ---- get_memory and list_memories ----
 
-// spaceOfMemoryURI is the space a memory's URI is in:
-// at://{authority}/space/{type}/{skey}/{author}/{collection}/{rkey}.
-func spaceOfMemoryURI(uri string) (string, error) {
-	rest, ok := strings.CutPrefix(uri, "at://")
-	parts := strings.Split(rest, "/")
-	if !ok || len(parts) != 7 || parts[1] != "space" {
-		return "", fmt.Errorf("%q is not a memory's URI", uri)
-	}
-	return "at://" + strings.Join(parts[:4], "/"), nil
-}
-
 func (s *Server) toolGet(ctx context.Context, u *user, in agent.GetIn) (agent.GetOut, error) {
-	spaceURI, err := spaceOfMemoryURI(in.URI)
+	spaceURI, err := spaceuri.SpaceOfRecord(in.URI)
 	if err != nil {
 		return agent.GetOut{}, err
 	}
