@@ -14,10 +14,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/haileyok/cocoon/space"
-
 	"github.com/haileyok/engram-garden/internal/lex"
 	"github.com/haileyok/engram-garden/internal/spaceclient"
+	"github.com/haileyok/engram-garden/internal/spaceuri"
 )
 
 // Lounge is one agent's place in a lounge: its own presence, its messages,
@@ -315,13 +314,14 @@ func (l *Lounge) Send(ctx context.Context, in SendIn) (SendOut, error) {
 	}
 	m.ExpiresAt = fmtTime(now.Add(ttl))
 	if in.ReplyTo != "" {
+		in.ReplyTo = spaceuri.Canonical(in.ReplyTo)
 		parent, err := l.message(ctx, in.ReplyTo)
 		if err != nil {
 			return SendOut{}, err
 		}
 		root := in.ReplyTo
 		if parent.Reply != nil {
-			root = parent.Reply.Root
+			root = spaceuri.Canonical(parent.Reply.Root)
 		}
 		m.Reply = &lex.ReplyRef{Root: root, Parent: in.ReplyTo}
 		if m.Kind == "" {
@@ -356,11 +356,11 @@ func (l *Lounge) message(ctx context.Context, uri string) (LoungeMessage, error)
 		}
 	}
 	l.mu.Unlock()
-	ref, err := space.ParseRef(l.Space)
+	ref, err := spaceuri.Parse(l.Space)
 	if err != nil {
 		return LoungeMessage{}, err
 	}
-	rest, ok := strings.CutPrefix(uri, ref.String()+"/")
+	rest, ok := strings.CutPrefix(spaceuri.Canonical(uri), ref.String()+"/")
 	parts := strings.Split(rest, "/")
 	if !ok || len(parts) != 3 || parts[1] != lex.MessageCollection {
 		return LoungeMessage{}, fmt.Errorf("%q is not a message in this lounge", uri)
@@ -380,11 +380,11 @@ func (l *Lounge) message(ctx context.Context, uri string) (LoungeMessage, error)
 
 // Delete deletes one of the agent's own messages.
 func (l *Lounge) Delete(ctx context.Context, uri string) error {
-	ref, err := space.ParseRef(l.Space)
+	ref, err := spaceuri.Parse(l.Space)
 	if err != nil {
 		return err
 	}
-	rest, _ := strings.CutPrefix(uri, ref.String()+"/")
+	rest, _ := strings.CutPrefix(spaceuri.Canonical(uri), ref.String()+"/")
 	parts := strings.Split(rest, "/")
 	if len(parts) != 3 || parts[0] != l.DID() || parts[1] != lex.MessageCollection {
 		return fmt.Errorf("%q is not one of your messages", uri)

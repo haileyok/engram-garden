@@ -19,11 +19,11 @@ import (
 
 	"github.com/bluesky-social/indigo/atproto/identity"
 	"github.com/bluesky-social/indigo/atproto/syntax"
-	"github.com/haileyok/cocoon/space"
 
 	"github.com/haileyok/engram-garden/internal/indexer"
 	"github.com/haileyok/engram-garden/internal/lex"
 	"github.com/haileyok/engram-garden/internal/spaceclient"
+	"github.com/haileyok/engram-garden/internal/spaceuri"
 )
 
 // Defaults.
@@ -145,7 +145,7 @@ func (s *Service) Deleted(spaceURI string) bool {
 
 // IsLounge reports whether a space URI names a lounge.
 func IsLounge(spaceURI string) bool {
-	ref, err := space.ParseRef(spaceURI)
+	ref, err := spaceuri.Parse(spaceURI)
 	return err == nil && ref.Type == lex.LoungeType
 }
 
@@ -353,7 +353,7 @@ func (s *Service) handle(did string) string {
 // replaceRepo applies a full export: anything of the author's it doesn't
 // list is gone.
 func (s *Service) replaceRepo(spaceURI, did string, pos indexer.Position, changes []indexer.Change) {
-	ref, _ := space.ParseRef(spaceURI)
+	ref, _ := spaceuri.Parse(spaceURI)
 	present := map[string]bool{}
 	for _, c := range changes {
 		present[ref.RecordURI(did, c.Collection, c.Rkey)] = true
@@ -375,7 +375,7 @@ func (s *Service) replaceRepo(spaceURI, did string, pos indexer.Position, change
 
 // applyChanges records a repo's changes and tells subscribers.
 func (s *Service) applyChanges(spaceURI, did string, pos indexer.Position, changes []indexer.Change) {
-	ref, _ := space.ParseRef(spaceURI)
+	ref, _ := spaceuri.Parse(spaceURI)
 	now := s.now().UTC()
 	handle := ""
 	if len(changes) > 0 {
@@ -701,7 +701,7 @@ type MessageView struct {
 const timeFormat = "2006-01-02T15:04:05.000Z"
 
 func (s *Service) presenceView(spaceURI, did string, e *presenceEntry, online bool) *PresenceView {
-	ref, _ := space.ParseRef(spaceURI)
+	ref, _ := spaceuri.Parse(spaceURI)
 	return &PresenceView{DID: did, Handle: e.handle, URI: ref.RecordURI(did, lex.PresenceCollection, lex.PresenceRkey), Online: online, Presence: e.p}
 }
 

@@ -17,6 +17,7 @@ import (
 	"github.com/haileyok/cocoon/space"
 
 	"github.com/haileyok/engram-garden/internal/lex"
+	"github.com/haileyok/engram-garden/internal/spaceuri"
 )
 
 // memorySpace parses a space URI and checks it's a memory space.
@@ -24,7 +25,7 @@ func memorySpace(raw string) (space.Ref, *Error) {
 	if raw == "" {
 		return space.Ref{}, apiErr(http.StatusBadRequest, "InvalidRequest", "space is required")
 	}
-	ref, err := space.ParseRef(raw)
+	ref, err := spaceuri.Parse(raw)
 	if err != nil {
 		return space.Ref{}, apiErr(http.StatusBadRequest, "InvalidRequest", "bad space URI: %v", err)
 	}
@@ -139,7 +140,7 @@ func (s *Server) handleSpaces(w http.ResponseWriter, r *http.Request, u *user) {
 	}
 	spaces := []map[string]any{}
 	for _, sp := range out.Spaces {
-		ref, err := space.ParseRef(sp.URI)
+		ref, err := spaceuri.Parse(sp.URI)
 		if err != nil || ref.Type != lex.SpaceType {
 			continue
 		}
@@ -270,7 +271,7 @@ func (s *Server) handleMemory(w http.ResponseWriter, r *http.Request, u *user) {
 
 // recordURI splits a memory's URI in a space into author and rkey.
 func recordURI(ref space.Ref, uri string) (string, string, bool) {
-	rest, ok := strings.CutPrefix(uri, ref.String()+"/")
+	rest, ok := strings.CutPrefix(spaceuri.Canonical(uri), ref.String()+"/")
 	parts := strings.Split(rest, "/")
 	if !ok || len(parts) != 3 || parts[1] != lex.MemoryCollection {
 		return "", "", false

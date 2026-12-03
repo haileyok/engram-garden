@@ -14,6 +14,7 @@ import (
 
 	"github.com/haileyok/engram-garden/internal/blob"
 	"github.com/haileyok/engram-garden/internal/lex"
+	"github.com/haileyok/engram-garden/internal/spaceuri"
 )
 
 // ManifestFormat is the manifest version this package reads and writes.
@@ -88,9 +89,10 @@ type Manifest struct {
 }
 
 // SpaceKey is the object-storage directory for a space: the hex SHA-256 of
-// its URI.
+// its URI in the form of the Spaces alphas (at://{authority}/space/...), so
+// indexes stored before atproto 0.6.0 changed the form stay where they are.
 func SpaceKey(spaceURI string) string {
-	h := sha256.Sum256([]byte(spaceURI))
+	h := sha256.Sum256([]byte(spaceuri.StorageName(spaceURI)))
 	return hex.EncodeToString(h[:])
 }
 
@@ -160,7 +162,7 @@ func LoadLatestManifest(ctx context.Context, bs blob.Store, spaceURI string) (*M
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", best, err)
 	}
-	if m.Token != bt || m.Generation != bg || m.Space != spaceURI {
+	if m.Token != bt || m.Generation != bg || m.Space != spaceuri.Canonical(spaceURI) {
 		return nil, fmt.Errorf("%s: manifest contents don't match its key", best)
 	}
 	return m, nil
@@ -178,6 +180,8 @@ func DecodeManifest(raw []byte) (*Manifest, error) {
 	if m.Repos == nil {
 		m.Repos = map[string]RepoPosition{}
 	}
+	// Manifests written before atproto 0.6.0 name the space in the alpha form.
+	m.Space = spaceuri.Canonical(m.Space)
 	for _, ix := range []*IndexManifest{m.Active, m.Building} {
 		if ix == nil {
 			continue

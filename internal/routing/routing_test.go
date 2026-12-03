@@ -17,7 +17,7 @@ func TestRendezvous(t *testing.T) {
 	moved := 0
 	const n = 3000
 	for i := range n {
-		sp := fmt.Sprintf("at://did:plc:x%d/space/garden.engram.space/memory", i)
+		sp := fmt.Sprintf("at:space/did:plc:x%d/garden.engram.space/memory", i)
 		o3 := three.Owner(sp)
 		counts[o3.ID]++
 		// Same answer on every node.

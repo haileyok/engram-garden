@@ -46,7 +46,7 @@ export function Home() {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const ref = parseSpaceUri(open);
-    if (!ref) return setOpenError("That isn't a space URI (at://did:…/space/garden.engram.space/…).");
+    if (!ref) return setOpenError("That isn't a space URI (at:space/did:…/garden.engram.space/…).");
     if (ref.type !== SPACE_TYPE) return setOpenError("That's not a memory space.");
     rememberSpace(ref.uri);
     navigate(spacePath(ref.uri));
@@ -114,7 +114,7 @@ export function Home() {
         <div className="row">
           <input
             id="open"
-            placeholder="at://did:plc:…/space/garden.engram.space/memory"
+            placeholder="at:space/did:plc:…/garden.engram.space/memory"
             value={open}
             onChange={(e) => {
               setOpen(e.target.value);

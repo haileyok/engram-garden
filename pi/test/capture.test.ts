@@ -13,7 +13,7 @@ import {
 	uncaptured,
 	userPrompt,
 } from "../engram/capture.ts";
-import { formatMemories, recallBlock, shorten, spacesSummary } from "../engram/format.ts";
+import { canonicalSpaceURI, formatMemories, isSpaceURI, recallBlock, shorten, spacesSummary } from "../engram/format.ts";
 
 const msg = (id: string, role = "user", content = `text ${id}`) => ({
 	type: "message",
@@ -215,4 +215,14 @@ test("the capture prompt forbids absence claims and asks for dated state", async
 	assert.match(SYSTEM_PROMPT, /write it as of the date it was true/);
 	// A path the agent typed into a command is not something the conversation reported.
 	assert.match(SYSTEM_PROMPT, /A name the agent itself typed .* is not something the conversation reported/);
+});
+
+test("space URIs from the Spaces alphas read as the current form", () => {
+	const now = "at:space/did:plc:a/garden.engram.space/memory";
+	assert.equal(canonicalSpaceURI("at://did:plc:a/space/garden.engram.space/memory"), now);
+	assert.equal(canonicalSpaceURI(`at://did:plc:a/space/garden.engram.space/memory/did:plc:b/garden.engram.memory/3k`), `${now}/did:plc:b/garden.engram.memory/3k`);
+	assert.equal(canonicalSpaceURI(now), now);
+	assert.equal(canonicalSpaceURI("at://did:plc:a/app.bsky.feed.post/3k"), "at://did:plc:a/app.bsky.feed.post/3k");
+	assert.ok(isSpaceURI(now) && isSpaceURI("at://did:plc:a/space/garden.engram.space/memory"));
+	assert.ok(!isSpaceURI("memory") && !isSpaceURI("at://did:plc:a/app.bsky.feed.post/3k"));
 });

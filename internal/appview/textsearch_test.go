@@ -243,7 +243,7 @@ func TestQueryEmbedderCapsConcurrency(t *testing.T) {
 	b := blocking{started: make(chan struct{}, 4), release: make(chan struct{})}
 	qe := &QueryEmbedder{Provider: b, MaxConcurrent: 1, Burst: 100, PerSecond: 100}
 	cfg := &lex.Config{ModelInfo: model}
-	space := "at://did:plc:a/space/garden.engram.space/x"
+	space := "at:space/did:plc:a/garden.engram.space/x"
 
 	var wg sync.WaitGroup
 	wg.Add(1)
@@ -275,7 +275,7 @@ func TestQueryEmbedderForgetsIdleAuthorities(t *testing.T) {
 	qe := &QueryEmbedder{Provider: embed.HashingProvider{}, Now: func() time.Time { return now }}
 	cfg := &lex.Config{ModelInfo: model}
 	for _, a := range []string{"did:plc:a", "did:plc:b", "did:plc:c"} {
-		if _, err := qe.Embed(context.Background(), "at://"+a+"/space/garden.engram.space/x", cfg, "hello"); err != nil {
+		if _, err := qe.Embed(context.Background(), "at:space/"+a+"/garden.engram.space/x", cfg, "hello"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -283,7 +283,7 @@ func TestQueryEmbedderForgetsIdleAuthorities(t *testing.T) {
 		t.Fatalf("tracking %d authorities", n)
 	}
 	now = now.Add(time.Hour)
-	if _, err := qe.Embed(context.Background(), "at://did:plc:d/space/garden.engram.space/x", cfg, "hello"); err != nil {
+	if _, err := qe.Embed(context.Background(), "at:space/did:plc:d/garden.engram.space/x", cfg, "hello"); err != nil {
 		t.Fatal(err)
 	}
 	if n := qe.tracked(); n != 1 {

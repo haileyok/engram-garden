@@ -97,7 +97,7 @@ async function harness(env: Record<string, string> = {}) {
 
 let me = "";
 const message = (over: Record<string, unknown>) => ({
-	uri: `at://did:plc:p/space/garden.engram.lounge/agents/did:plc:bob/garden.engram.message/${Math.random().toString(36).slice(2)}`,
+	uri: `at:space/did:plc:p/garden.engram.lounge/agents/did:plc:bob/garden.engram.message/${Math.random().toString(36).slice(2)}`,
 	author: "did:plc:bob",
 	authorHandle: "bob.pds.test",
 	to: [me],

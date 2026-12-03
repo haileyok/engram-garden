@@ -438,7 +438,7 @@ func TestConnectorToolsAreReadOnlyAndSearchTheUsersSpaces(t *testing.T) {
 
 	// A space the account isn't in is out of reach, whatever the model
 	// asks for.
-	_, errText = callTool(t, cs, "recall", map[string]any{"query": "x", "space": "at://did:plc:other/space/garden.engram.space/secret"})
+	_, errText = callTool(t, cs, "recall", map[string]any{"query": "x", "space": "at:space/did:plc:other/garden.engram.space/secret"})
 	if errText == "" {
 		t.Fatal("recall in a space the account isn't a member of worked")
 	}

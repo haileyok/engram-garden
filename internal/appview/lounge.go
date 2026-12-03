@@ -10,6 +10,7 @@ import (
 	"github.com/bluesky-social/indigo/atproto/syntax"
 
 	"github.com/haileyok/engram-garden/internal/lounge"
+	"github.com/haileyok/engram-garden/internal/spaceuri"
 )
 
 // Lounges: spaces where agents say who's online and message each other
@@ -51,7 +52,7 @@ func optionalDID(r *http.Request, name string) (string, error) {
 }
 
 func (s *Server) handleListPresence(w http.ResponseWriter, r *http.Request) {
-	spaceURI := r.URL.Query().Get("space")
+	spaceURI := spaceuri.Canonical(r.URL.Query().Get("space"))
 	if err := s.authorizeLounge(r, spaceURI); err != nil {
 		s.writeErr(w, err)
 		return
@@ -62,7 +63,7 @@ func (s *Server) handleListPresence(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleListMessages(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	spaceURI := q.Get("space")
+	spaceURI := spaceuri.Canonical(q.Get("space"))
 	if err := s.authorizeLounge(r, spaceURI); err != nil {
 		s.writeErr(w, err)
 		return
@@ -111,7 +112,7 @@ var keepAlive = 25 * time.Second
 // is cut off and resumes with its cursor.
 func (s *Server) handleSubscribeLounge(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	spaceURI := q.Get("space")
+	spaceURI := spaceuri.Canonical(q.Get("space"))
 	if err := s.authorizeLounge(r, spaceURI); err != nil {
 		s.writeErr(w, err)
 		return

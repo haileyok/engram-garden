@@ -146,7 +146,7 @@ func NewTyped(t testing.TB, authority, spaceType, skey string) *Net {
 	n.Server = httptest.NewServer(http.HandlerFunc(n.serve))
 	t.Cleanup(n.Server.Close)
 	n.Authority = n.NewAccount("did:plc:" + authority)
-	n.Space = "at://" + n.Authority.DID + "/space/" + spaceType + "/" + skey
+	n.Space = space.Ref{Authority: n.Authority.DID, Type: spaceType, Skey: skey}.String()
 	return n
 }
 
@@ -922,7 +922,7 @@ func (n *Net) route(r *http.Request, nsid string, w http.ResponseWriter) (any, *
 			body.Skey = n.clock.Next().String()
 			n.mu.Unlock()
 		}
-		uri := "at://" + a.DID + "/space/" + body.SpaceType + "/" + body.Skey
+		uri := space.Ref{Authority: a.DID, Type: body.SpaceType, Skey: body.Skey}.String()
 		if _, err := space.ParseRef(uri); err != nil {
 			return nil, &xerr{400, "InvalidRequest", err.Error()}
 		}

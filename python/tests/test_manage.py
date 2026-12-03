@@ -21,7 +21,7 @@ async def test_create_space_declares_the_model_and_becomes_usable(world: World, 
         sp.save = saved.append
         out = await sp.create_space("mine", model="hashing-64", dims=64)
         assert out.space.name == "mine"
-        assert out.space.uri == f"at://{AGENT_DID}/space/garden.engram.space/mine"
+        assert out.space.uri == f"at:space/{AGENT_DID}/garden.engram.space/mine"
         assert out.model is not None and out.model.dims == 64
         assert "Add members" in out.next
         body = world.spaces_created[0]

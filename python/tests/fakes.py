@@ -26,7 +26,7 @@ PDS_URL = "https://pds.test"
 AUTHORITY_DID = "did:plc:authorityauthorityauthor"
 AGENT_DID = "did:plc:agentagentagentagentagen"
 OTHER_DID = "did:plc:otherotherotherotherothe"
-SPACE = f"at://{AUTHORITY_DID}/space/garden.engram.space/memory"
+SPACE = f"at:space/{AUTHORITY_DID}/garden.engram.space/memory"
 MODEL = lex.ModelInfo("hashing-64", HASHING_DIGEST, 64)
 PASSWORD = "hunter2"
 
@@ -391,7 +391,7 @@ class World:
             return json_resp(200, {"spaces": [{"space": u} for u in acct.member_of]})
         if nsid == "com.atproto.space.createSpace":
             self.spaces_created.append(body)
-            uri = f"at://{did}/space/{body['spaceType']}/{body['skey']}"
+            uri = f"at:space/{did}/{body['spaceType']}/{body['skey']}"
             self.members[uri] = {did: (True, True)}
             acct.member_of[uri] = (True, True)
             return json_resp(200, {"space": uri})
@@ -481,7 +481,7 @@ class World:
 
     @staticmethod
     def _view(uri: str, rec: dict[str, Any]) -> dict[str, Any]:
-        author = uri.split("/")[6]
+        author = uri.split("/")[4]
         v = {
             "uri": uri,
             "cid": "bafy",

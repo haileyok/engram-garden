@@ -21,6 +21,8 @@ import (
 	"github.com/bluesky-social/indigo/atproto/identity"
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/haileyok/cocoon/space"
+
+	"github.com/haileyok/engram-garden/internal/spaceuri"
 )
 
 // renewBefore is how long before expiry a cached credential is replaced.
@@ -222,11 +224,13 @@ type Authorization struct {
 // registration of) an endpoint for the space's updates, which lasts as long
 // as the credential does.
 func (c *Client) Authorize(ctx context.Context, spaceURI string, notify *Notify) (*Authorization, error) {
-	ref, err := space.ParseRef(spaceURI)
+	ref, err := spaceuri.Parse(spaceURI)
 	if err != nil {
 		return nil, err
 	}
-	token, err := c.Delegator.DelegationToken(ctx, spaceURI)
+	// Hosts take only the current form of the URI.
+	wire := ref.String()
+	token, err := c.Delegator.DelegationToken(ctx, wire)
 	if err != nil {
 		return nil, err
 	}
@@ -240,7 +244,7 @@ func (c *Client) Authorize(ctx context.Context, spaceURI string, notify *Notify)
 		Credential string `json:"credential"`
 		SpaceRev   string `json:"spaceRev"`
 	}
-	body := map[string]any{"space": spaceURI, "credentialKey": c.kid, "delegationToken": token}
+	body := map[string]any{"space": wire, "credentialKey": c.kid, "delegationToken": token}
 	if notify != nil {
 		body["notify"] = notify
 	}

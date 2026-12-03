@@ -16,9 +16,9 @@ import (
 	"github.com/bluesky-social/indigo/atproto/atclient"
 	"github.com/bluesky-social/indigo/atproto/identity"
 	"github.com/bluesky-social/indigo/atproto/syntax"
-	"github.com/haileyok/cocoon/space"
 
 	"github.com/haileyok/engram-garden/internal/lex"
+	"github.com/haileyok/engram-garden/internal/spaceuri"
 )
 
 // A principal is the person agents act for (https://ident.link). Engram can
@@ -104,6 +104,7 @@ func LoadPrincipal(path string) (Principal, error) {
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return p, fmt.Errorf("%s: %w", path, err)
 	}
+	p.Lounge = spaceuri.Canonical(p.Lounge)
 	return p, nil
 }
 
@@ -129,7 +130,7 @@ func (p Principal) Check() error {
 		return errors.New("no principal is signed in: run `engram principal login`")
 	}
 	if p.Lounge != "" {
-		ref, err := space.ParseRef(p.Lounge)
+		ref, err := spaceuri.Parse(p.Lounge)
 		if err != nil || ref.Type != lex.LoungeType {
 			return fmt.Errorf("lounge must be a %s space URI, not %q", lex.LoungeType, p.Lounge)
 		}
@@ -184,6 +185,7 @@ func LoadIdentity(path string) (Identity, error) {
 	if err := json.Unmarshal(raw, &id); err != nil {
 		return id, fmt.Errorf("%s: %w", path, err)
 	}
+	id.Lounge = spaceuri.Canonical(id.Lounge)
 	if id.DID == "" || id.Password == "" || id.PDSHost == "" {
 		return id, fmt.Errorf("%s: not an agent identity", path)
 	}

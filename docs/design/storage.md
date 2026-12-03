@@ -267,7 +267,10 @@ slower than plain Go.
 
 Everything for a space lives under one prefix. The space key is the
 lowercase hex SHA-256 of the space URI, which keeps keys uniform and free of
-URI characters.
+URI characters. The URI hashed is always the form of the Spaces alphas,
+`at://{authority}/space/{type}/{skey}`, even though atproto 0.6.0 names spaces
+`at:space/{authority}/{type}/{skey}`: indexes stored before the change, and
+the nodes that own them, stay where they were (`spaceuri.StorageName`).
 
 ```
 spaces/<space key>/
@@ -283,7 +286,7 @@ newest manifest lists.
 ```json
 {
   "format": 1,
-  "space": "at://did:plc:…/space/garden.engram.space/memory",
+  "space": "at:space/did:plc:…/garden.engram.space/memory",
   "token": 7,
   "generation": 42,
   "active": {

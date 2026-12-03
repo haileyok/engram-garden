@@ -32,7 +32,7 @@ Or without a settings file:
 
 ```python
 settings = eg.Settings(
-    spaces=[eg.SpaceEntry(name="memory", uri="at://did:plc:.../space/garden.engram.space/memory")],
+    spaces=[eg.SpaceEntry(name="memory", uri="at:space/did:plc:.../garden.engram.space/memory")],
     account=eg.Account(handle="agent.example.com", sign_in=eg.SIGN_IN_PASSWORD, password="app-password"),
     embed=eg.Embed(url="http://localhost:11434/v1"),  # Ollama; this is the default
 )

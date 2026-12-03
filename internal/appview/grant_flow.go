@@ -19,6 +19,7 @@ import (
 
 	"github.com/haileyok/engram-garden/internal/control"
 	"github.com/haileyok/engram-garden/internal/spaceclient"
+	"github.com/haileyok/engram-garden/internal/spaceuri"
 )
 
 // grantCookie ties a grant's callback to the browser that started it, so
@@ -65,7 +66,7 @@ func (s *Server) handleGrant(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusBadRequest, "mode must be grant or stop.")
 		return
 	}
-	raw := q.Get("space")
+	raw := spaceuri.Canonical(q.Get("space"))
 	ref, err := space.ParseRef(raw)
 	if err != nil || ref.String() != raw {
 		fail(http.StatusBadRequest, "That isn't a space URI.")
@@ -128,7 +129,7 @@ func (s *Server) handleCallback(w http.ResponseWriter, r *http.Request) {
 		s.finish(w, r, p.Return, http.StatusBadGateway, "", "Signing in didn't work. Try again.")
 		return
 	}
-	ref, _ := space.ParseRef(p.Space)
+	ref, _ := spaceuri.Parse(p.Space)
 	if res.DID.String() != ref.Authority {
 		s.revoke(ctx, p.Mode, res.DID, res.SessionID)
 		s.finish(w, r, p.Return, http.StatusForbidden, "",
@@ -277,7 +278,7 @@ func (s *Server) revoke(ctx context.Context, mode string, did syntax.DID, sessio
 // resolves authority=self to the user's DID and writes each scope
 // canonically), so this reads what each scope means.
 func readsSpace(granted []string, did, spaceURI string) bool {
-	ref, err := space.ParseRef(spaceURI)
+	ref, err := spaceuri.Parse(spaceURI)
 	if err != nil {
 		return false
 	}

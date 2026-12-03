@@ -12,7 +12,7 @@ test("calls tools and restarts after the server exits", async () => {
 		const tools = await s.listTools();
 		assert.ok(tools.some((t) => t.name === "recall"));
 		const out = await s.call<{ uri: string }>("remember", { text: "a memory about kittens" });
-		assert.match(out.uri, /^at:\/\//);
+		assert.match(out.uri, /^at:space\//);
 		const found = await s.call<{ memories: any[] }>("recall", { query: "kittens" });
 		assert.equal(found.memories.length, 1);
 		await assert.rejects(s.call("get_memory", { uri: "nope" }), /no such memory/);

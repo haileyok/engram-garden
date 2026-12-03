@@ -20,7 +20,7 @@ from .identity import Directory
 from .manage import ManageMixin
 from .session import PdsSession
 from .settings import ALL_SPACES, SIGN_IN_OAUTH, SIGN_IN_PASSWORD, Settings, SpaceEntry
-from .space import Ref
+from .space import SPACE_URI_PREFIX, Ref, canonical_uri
 from .spaceclient import Client
 
 #: How long after a memory is stored to wait for the check that the appview can read its space.
@@ -41,11 +41,15 @@ class ListSkillsOut:
 
 
 def space_of_uri(uri: str) -> str:
-    """The space a record URI is in: at://{authority}/space/{type}/{skey}/{author}/{collection}/{rkey}."""
-    parts = uri.removeprefix("at://").split("/") if uri.startswith("at://") else []
-    if len(parts) != 7 or parts[1] != "space":
+    """The space a record URI is in: at:space/{authority}/{type}/{skey}/{author}/{collection}/{rkey}."""
+    c = canonical_uri(uri)
+    parts = c.removeprefix(SPACE_URI_PREFIX).split("/") if c.startswith(SPACE_URI_PREFIX) else []
+    if len(parts) != 6:
         raise EngramError(f"{uri!r} is not a record URI in a memory space")
-    return "at://" + "/".join(parts[:4])
+    try:
+        return str(Ref.parse(SPACE_URI_PREFIX + "/".join(parts[:3])))
+    except ValueError:
+        raise EngramError(f"{uri!r} is not a record URI in a memory space") from None
 
 
 def _label(out: MemoriesOut, name: str) -> MemoriesOut:

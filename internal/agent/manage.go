@@ -17,6 +17,7 @@ import (
 
 	"github.com/haileyok/engram-garden/internal/embed"
 	"github.com/haileyok/engram-garden/internal/lex"
+	"github.com/haileyok/engram-garden/internal/spaceuri"
 )
 
 // Running spaces: creating them, their members, their model and whether the
@@ -40,7 +41,7 @@ func (s *Spaces) owned(nameOrURI string) (SpaceEntry, space.Ref, error) {
 	if err != nil {
 		return e, space.Ref{}, err
 	}
-	ref, err := space.ParseRef(e.URI)
+	ref, err := spaceuri.Parse(e.URI)
 	if err != nil {
 		return e, ref, err
 	}

@@ -8,11 +8,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/haileyok/cocoon/space"
 	"golang.org/x/time/rate"
 
 	"github.com/haileyok/engram-garden/internal/embed"
 	"github.com/haileyok/engram-garden/internal/lex"
+	"github.com/haileyok/engram-garden/internal/spaceuri"
 	"github.com/haileyok/engram-garden/internal/vec"
 )
 
@@ -129,7 +129,7 @@ func (q *QueryEmbedder) slot() (func(), bool) {
 // query prefix, rounded to half precision as a caller's would be. Its
 // errors are ones a handler can send.
 func (q *QueryEmbedder) Embed(ctx context.Context, spaceURI string, cfg *lex.Config, text string) ([]float32, error) {
-	ref, err := space.ParseRef(spaceURI)
+	ref, err := spaceuri.Parse(spaceURI)
 	if err != nil {
 		return nil, errf(http.StatusBadRequest, "InvalidRequest", "bad space URI")
 	}

@@ -176,7 +176,7 @@ func TestAgentsMeetInTheLounge(t *testing.T) {
 
 	// Through the MCP tools: alice lists the agents and messages bob.
 	ct, stt := mcp.NewInMemoryTransports()
-	srv := NewServer(agent.SpacesOf(&agent.Agent{Space: "at://did:plc:x/space/garden.engram.space/m"}), WithLounge(alice))
+	srv := NewServer(agent.SpacesOf(&agent.Agent{Space: "at:space/did:plc:x/garden.engram.space/m"}), WithLounge(alice))
 	if _, err := srv.Connect(ctx, stt, nil); err != nil {
 		t.Fatal(err)
 	}

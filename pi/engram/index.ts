@@ -43,8 +43,10 @@ import {
 } from "./capture.ts";
 import { type Config, loadConfig } from "./config.ts";
 import {
+	canonicalSpaceURI,
 	day,
 	formatMemories,
+	isSpaceURI,
 	type ListSpacesOut,
 	type MemoriesOut,
 	type Memory,
@@ -666,11 +668,12 @@ export default function engram(pi: ExtensionAPI) {
 			try {
 				spaces = await need().call<ListSpacesOut>("list_spaces", {}, signal);
 			} catch {
-				return given && !given.startsWith("at://") ? given : undefined;
+				return given && !isSpaceURI(given) ? given : undefined;
 			}
 		}
 		if (!given) return spaces.spaces.find((x) => x.default)?.name;
-		return spaces.spaces.find((x) => x.name === given || x.uri === given)?.name ?? (given.startsWith("at://") ? undefined : given);
+		const uri = canonicalSpaceURI(given);
+		return spaces.spaces.find((x) => x.name === given || x.uri === uri)?.name ?? (isSpaceURI(given) ? undefined : given);
 	}
 
 	/** keepForgotten writes a memory about to be forgotten to a local log, so a bad merge can be undone. */

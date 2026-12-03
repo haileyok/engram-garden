@@ -26,7 +26,6 @@ import (
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/atcrypto"
-	"github.com/haileyok/cocoon/space"
 
 	"github.com/haileyok/engram-garden/internal/appview"
 	"github.com/haileyok/engram-garden/internal/blob"
@@ -38,6 +37,7 @@ import (
 	"github.com/haileyok/engram-garden/internal/routing"
 	"github.com/haileyok/engram-garden/internal/spaceclient"
 	"github.com/haileyok/engram-garden/internal/spacestore"
+	"github.com/haileyok/engram-garden/internal/spaceuri"
 )
 
 func main() {
@@ -292,10 +292,12 @@ func run(log *slog.Logger) error {
 	default:
 		return fmt.Errorf("ENGRAM_REGISTRATION must be open or closed, not %q", reg)
 	}
-	for _, sp := range spaces {
-		if _, err := space.ParseRef(sp); err != nil {
+	for i, sp := range spaces {
+		ref, err := spaceuri.Parse(sp)
+		if err != nil {
 			return fmt.Errorf("ENGRAM_SPACES: %s: %w", sp, err)
 		}
+		spaces[i] = ref.String()
 	}
 	// The public URL is also the OAuth client the authorities grant access
 	// to, so the appview can't read any space without it.

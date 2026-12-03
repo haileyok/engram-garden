@@ -12,10 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/haileyok/cocoon/space"
-
 	"github.com/haileyok/engram-garden/internal/lex"
 	"github.com/haileyok/engram-garden/internal/spaceclient"
+	"github.com/haileyok/engram-garden/internal/spaceuri"
 )
 
 // Skills live in members' own repos in a space, keyed by name. They aren't
@@ -192,7 +191,7 @@ func (t *Agent) Skills(ctx context.Context) ([]SkillInfo, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	ref, err := space.ParseRef(t.Space)
+	ref, err := spaceuri.Parse(t.Space)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -283,7 +282,7 @@ func (t *Agent) DeleteSkill(ctx context.Context, name string) (DeleteSkillOut, e
 	if cur == nil {
 		return DeleteSkillOut{}, fmt.Errorf("you have no skill %s in this space; you can only delete your own", name)
 	}
-	ref, err := space.ParseRef(t.Space)
+	ref, err := spaceuri.Parse(t.Space)
 	if err != nil {
 		return DeleteSkillOut{}, err
 	}
@@ -319,7 +318,7 @@ type spaceRecord struct {
 
 // members lists the DIDs with a repo in the space, from its authority.
 func (t *Agent) members(ctx context.Context) ([]string, error) {
-	ref, err := space.ParseRef(t.Space)
+	ref, err := spaceuri.Parse(t.Space)
 	if err != nil {
 		return nil, err
 	}
@@ -359,7 +358,7 @@ func (t *Agent) members(ctx context.Context) ([]string, error) {
 
 // listRecords reads a member's records in a collection from its PDS.
 func (t *Agent) listRecords(ctx context.Context, did, collection string) ([]spaceRecord, error) {
-	ref, err := space.ParseRef(t.Space)
+	ref, err := spaceuri.Parse(t.Space)
 	if err != nil {
 		return nil, err
 	}

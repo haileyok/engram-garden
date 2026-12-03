@@ -23,7 +23,7 @@ and `recall` tools.
 ## How it fits together
 
 - **The memory space.** A space of type `garden.engram.space`, for example
-  `at://did:plc:you/space/garden.engram.space/memory`. Its authority (your
+  `at:space/did:plc:you/garden.engram.space/memory`. Its authority (your
   account) decides who's a member. Give it a member-list policy
   (`com.atproto.memberspace.policy`) and keep `publicRead` off.
 - **The space's model.** The authority declares the embedding model in a
@@ -217,7 +217,7 @@ as a member who can write. Then, on the agent's machine:
 
 ```bash
 nix profile install github:haileyok/engram-garden   # engram, engram-mcp
-engram login --space at://did:plc:you/space/garden.engram.space/memory
+engram login --space at:space/did:plc:you/garden.engram.space/memory
 ```
 
 `engram login` signs in to the agent's account through the browser (OAuth),
@@ -251,7 +251,7 @@ these commands for each space.
   each with a short name (by default the last part of its URI):
 
   ```bash
-  engram spaces add at://did:plc:team/space/garden.engram.space/runbooks
+  engram spaces add at:space/did:plc:team/garden.engram.space/runbooks
   engram spaces                  # the spaces, the default (*), and each one's embedding model
   engram use runbooks            # make it the default
   engram remember "…" --space notes
@@ -312,7 +312,7 @@ Example MCP client configuration with environment variables:
     "engram": {
       "command": "engram-mcp",
       "env": {
-        "ENGRAM_SPACES": "team=at://did:plc:you/space/garden.engram.space/memory,at://did:plc:you/space/garden.engram.space/notes",
+        "ENGRAM_SPACES": "team=at:space/did:plc:you/garden.engram.space/memory,at:space/did:plc:you/garden.engram.space/notes",
         "ENGRAM_SPACE": "team",
         "ENGRAM_IDENTIFIER": "agent-1.example.com",
         "ENGRAM_PASSWORD": "…"

@@ -16,7 +16,12 @@ import (
 	"github.com/haileyok/engram-garden/internal/embed"
 )
 
-const testSpace = "at://did:plc:authority/space/garden.engram.space/memory"
+const (
+	testSpace = "at:space/did:plc:authority/garden.engram.space/memory"
+	// alphaTestSpace is testSpace in the URI form of the Spaces alphas,
+	// which indexes written before atproto 0.6.0 were stored under.
+	alphaTestSpace = "at://did:plc:authority/space/garden.engram.space/memory"
+)
 
 var (
 	modelA   = ModelInfo{Model: "hashing-a", ModelDigest: "sha256:aaaa", Dims: 64}
@@ -91,6 +96,49 @@ func search(t *testing.T, n *Node, model ModelInfo, q string, f Filter) *SearchR
 }
 
 func pos(rev string) RepoPosition { return RepoPosition{Rev: rev, SetHash: []byte(rev), SpaceRev: rev} }
+
+// TestIndexFromBeforeTheURIChange: an index flushed under a space's alpha
+// URI is found, and kept, under its current one.
+func TestIndexFromBeforeTheURIChange(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFixture(t)
+	old := f.node()
+	if _, err := old.SetConfig(ctx, alphaTestSpace, &SpaceConfig{ModelInfo: modelA}); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.ApplyRepoChanges(ctx, alphaTestSpace, "did:plc:alice", pos("r1"), []Memory{mem("did:plc:alice", "a1", "hailey likes short replies")}, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Flush(ctx, alphaTestSpace); err != nil {
+		t.Fatal(err)
+	}
+	old.bg.Wait()
+
+	if SpaceKey(testSpace) != SpaceKey(alphaTestSpace) {
+		t.Fatal("the two forms of a space URI name different storage")
+	}
+	n := f.node()
+	if res := search(t, n, modelA, "short replies", Filter{}); len(res.Hits) != 1 || res.Hits[0].Rkey != "a1" {
+		t.Fatalf("search under the new URI: %+v", res)
+	}
+	if p, _ := n.RepoState(ctx, testSpace, "did:plc:alice"); p == nil || p.Rev != "r1" {
+		t.Fatalf("position under the new URI: %+v", p)
+	}
+	if err := n.ApplyRepoChanges(ctx, testSpace, "did:plc:alice", pos("r2"), []Memory{mem("did:plc:alice", "a2", "the deploy workflow takes a sha")}, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.Flush(ctx, testSpace); err != nil {
+		t.Fatal(err)
+	}
+	m, err := LoadLatestManifest(ctx, f.blob, testSpace)
+	if err != nil || m.Space != testSpace {
+		t.Fatalf("manifest after flushing under the new URI: %+v %v", m, err)
+	}
+	if res := search(t, f.node(), modelA, "deploy sha", Filter{}); len(res.Hits) != 2 {
+		t.Fatalf("search after reloading: %+v", res)
+	}
+}
 
 func TestBufferFlushReload(t *testing.T) {
 	t.Parallel()
@@ -577,7 +625,7 @@ func TestCloseWaitsForLoads(t *testing.T) {
 	if err := <-closed; err != nil {
 		t.Fatal(err)
 	}
-	if err := n.Flush(context.Background(), "at://did:plc:other/space/garden.engram.space/x"); !errors.Is(err, ErrClosed) {
+	if err := n.Flush(context.Background(), "at:space/did:plc:other/garden.engram.space/x"); !errors.Is(err, ErrClosed) {
 		t.Fatalf("load after Close: %v", err)
 	}
 }

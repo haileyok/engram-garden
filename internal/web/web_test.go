@@ -304,7 +304,7 @@ func TestBrowseMemories(t *testing.T) {
 		t.Fatalf("non-member: %d %v", status, body)
 	}
 	// Only memory spaces.
-	if status, _ := f.call(t, "GET", "/api/memories"+q("space", "at://did:plc:x/space/com.example.other/x"), f.bob, nil); status != 400 {
+	if status, _ := f.call(t, "GET", "/api/memories"+q("space", "at:space/did:plc:x/com.example.other/x"), f.bob, nil); status != 400 {
 		t.Fatalf("other space type: %d", status)
 	}
 }
@@ -376,7 +376,7 @@ func TestAuthorityManagesSpace(t *testing.T) {
 
 	status, body := f.call(t, "POST", "/api/spaces/create", auth, map[string]any{"name": "team"})
 	created, _ := body["uri"].(string)
-	if status != 200 || created != "at://"+auth.DID+"/space/garden.engram.space/team" {
+	if status != 200 || created != "at:space/"+auth.DID+"/garden.engram.space/team" {
 		t.Fatalf("create: %d %v", status, body)
 	}
 	if status, body := f.call(t, "POST", "/api/spaces/create", auth, map[string]any{"name": "team"}); status != 400 || body["error"] != "SpaceAlreadyExists" {

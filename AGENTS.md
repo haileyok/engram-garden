@@ -146,7 +146,15 @@ Guidance for working on Engram Garden.
 - `internal/spacetest`: in-memory Spaces network for tests.
 - Spaces primitives (tokens, HTTP signatures, MACs, commits, STAR archives) come from
   `github.com/haileyok/cocoon/space`, which tracks the reference
-  implementation's alphas (now November 12, 2026). Fix protocol bugs there, not here.
+  implementation (now `@atproto/pds` 0.6.0). Fix protocol bugs there, not here.
+- Space URIs are `at:space/{authority}/{type}/{skey}` (atproto 0.6.0). The
+  alphas wrote `at://{authority}/space/{type}/{skey}`, and settings files,
+  identity files, the control-plane database and old agents may still hold
+  that form: `internal/spaceuri` reads both (`spaceuri.Parse`,
+  `spaceuri.Canonical`) and everything written or sent uses the new one.
+  Indexes stay stored, and nodes keep owning them, under a hash of the old
+  form (`spaceuri.StorageName`), so they didn't move. The Python client
+  (`space.canonical_uri`), the pi package and the web app read both too.
 
 ## Tests
 

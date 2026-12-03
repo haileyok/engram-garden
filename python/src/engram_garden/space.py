@@ -35,9 +35,30 @@ def valid_record_key(s: str) -> bool:
     return s not in (".", "..") and bool(_RKEY_RE.match(s))
 
 
+SPACE_URI_PREFIX = "at:space/"
+
+
+def canonical_uri(s: str) -> str:
+    """Turn a space URI, or a record URI within a space, in the alphas' form
+    (at://{authority}/space/...) into the current one (at:space/{authority}/...).
+    Anything else comes back unchanged."""
+    if not s.startswith("at://"):
+        return s
+    authority, sep, after = s.removeprefix("at://").partition("/")
+    if not sep or not authority.startswith("did:") or not after.startswith("space/"):
+        return s
+    return SPACE_URI_PREFIX + authority + "/" + after.removeprefix("space/")
+
+
+def is_space_uri(s: str) -> bool:
+    """Whether s looks like a space URI, in either form, rather than a space's name."""
+    return canonical_uri(s).startswith(SPACE_URI_PREFIX)
+
+
 @dataclass(frozen=True)
 class Ref:
-    """Names a space: at://{authority}/space/{spaceType}/{skey}."""
+    """Names a space: at:space/{authority}/{spaceType}/{skey}. Parsing also takes the alphas'
+    at://{authority}/space/{spaceType}/{skey}."""
 
     authority: str
     type: str
@@ -45,19 +66,19 @@ class Ref:
 
     @classmethod
     def parse(cls, s: str) -> Ref:
-        rest = s.removeprefix("at://") if s.startswith("at://") else None
-        if rest is None:
+        c = canonical_uri(s)
+        if not c.startswith(SPACE_URI_PREFIX):
             raise ValueError(f"not a space uri: {s}")
-        parts = rest.split("/")
-        if len(parts) != 4 or parts[1] != "space":
+        parts = c.removeprefix(SPACE_URI_PREFIX).split("/")
+        if len(parts) != 3:
             raise ValueError(f"not a space uri: {s}")
-        ref = cls(authority=parts[0], type=parts[2], skey=parts[3])
+        ref = cls(authority=parts[0], type=parts[1], skey=parts[2])
         if not valid_did(ref.authority) or not _NSID_RE.match(ref.type) or not valid_record_key(ref.skey):
             raise ValueError(f"not a space uri: {s}")
         return ref
 
     def __str__(self) -> str:
-        return f"at://{self.authority}/space/{self.type}/{self.skey}"
+        return f"{SPACE_URI_PREFIX}{self.authority}/{self.type}/{self.skey}"
 
     def record_uri(self, author: str, collection: str, rkey: str) -> str:
         return f"{self}/{author}/{collection}/{rkey}"

@@ -145,3 +145,37 @@ func TestMigrateControlEmptyBucket(t *testing.T) {
 		t.Fatalf("%+v %v", res, err)
 	}
 }
+
+// TestMigrateControlCanonicalizesSpaceURIs: grants and registrations an
+// older appview kept in the bucket name spaces in the alphas' at:// form,
+// and are copied under the current at:space/ form, which is what the
+// appview looks them up by.
+func TestMigrateControlCanonicalizesSpaceURIs(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	bs := blob.Dir{Root: t.TempDir()}
+	db := controltest.New(t)
+	const (
+		alpha = "at://did:plc:x/space/garden.engram.space/a"
+		now   = "at:space/did:plc:x/garden.engram.space/a"
+	)
+	granted := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+	for key, v := range map[string]any{
+		"grants/aaa.json":            map[string]any{"space": alpha, "did": "did:plc:x", "sessionId": "s1", "grantedAt": granted},
+		"registered-spaces/aaa.json": map[string]any{"space": alpha, "registeredAt": granted},
+	} {
+		raw, _ := json.Marshal(v)
+		if err := blob.PutBytes(ctx, bs, key, raw, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := MigrateControl(ctx, bs, db); err != nil {
+		t.Fatal(err)
+	}
+	if g, err := db.GetGrant(ctx, now); err != nil || g == nil || g.Space != now || g.SessionID != "s1" {
+		t.Fatalf("grant under the current URI: %+v %v", g, err)
+	}
+	if regs, err := db.Registrations(ctx); err != nil || len(regs) != 1 || regs[0].Space != now {
+		t.Fatalf("registrations: %+v %v", regs, err)
+	}
+}

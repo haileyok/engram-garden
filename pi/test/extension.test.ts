@@ -266,7 +266,7 @@ test("remember refuses text that holds a credential", async () => {
 			/credential/,
 		);
 		const out = await remember.execute("t2", { text: "Deploys need the GHCR pull secret from 1Password." }, undefined, undefined, h.ctx);
-		assert.match(out.content[0].text, /^Remembered: at:\/\//);
+		assert.match(out.content[0].text, /^Remembered: at:space\//);
 		const recall = h.tools.get("recall");
 		const found = await recall.execute("t3", { query: "GHCR pull secret" }, undefined, undefined, h.ctx);
 		assert.match(found.content[0].text, /^\[1\] coding-agents/);
@@ -955,7 +955,7 @@ test("a long memory shows its extract; a space given as a URI still consolidates
 		assert.match(res.message.content, /Attie pop1 deploys go through the Deploy Attie workflow \(PR #1201\)\./);
 
 		h.completions.push('{"action": "skip", "replaces": [0]}');
-		const out = await h.tools.get("remember").execute("r", { text: deployFact, space: "at://did:plc:a/space/coding-agents" }, undefined, undefined, h.ctx);
+		const out = await h.tools.get("remember").execute("r", { text: deployFact, space: "at:space/did:plc:a/coding-agents" }, undefined, undefined, h.ctx);
 		assert.match(out.content[0].text, /^Not stored/);
 	} finally {
 		await h.emit("session_shutdown", { type: "session_shutdown", reason: "reload" });

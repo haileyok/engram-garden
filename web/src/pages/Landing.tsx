@@ -6,7 +6,7 @@ import { Logo } from "../Logo";
 import { agentSetup } from "../lib/connect";
 
 const REPO = "https://github.com/haileyok/engram-garden";
-const EXAMPLE_SPACE = "at://did:plc:you/space/garden.engram.space/memory";
+const EXAMPLE_SPACE = "at:space/did:plc:you/garden.engram.space/memory";
 const OWN_APPVIEW = "https://memory.example.com";
 
 // Starting an appview of your own, for the self-hosting section.

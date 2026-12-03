@@ -12,6 +12,7 @@ import (
 
 	"github.com/haileyok/engram-garden/internal/blob"
 	"github.com/haileyok/engram-garden/internal/control"
+	"github.com/haileyok/engram-garden/internal/spaceuri"
 )
 
 // Where an appview that kept its control-plane state in the bucket put it.
@@ -92,6 +93,7 @@ func migrateGrants(ctx context.Context, bs blob.Store, db control.Store) (Moved,
 		if g.Space == "" || g.DID == "" || g.SessionID == "" {
 			return errors.New("not a grant: it has no space, DID or session")
 		}
+		g.Space = spaceuri.Canonical(g.Space)
 		have, err := db.GetGrant(ctx, g.Space)
 		if err != nil {
 			return err
@@ -153,6 +155,7 @@ func migrateRegistrations(ctx context.Context, bs blob.Store, db control.Store) 
 		if r.Space == "" {
 			return errors.New("not a registration: it has no space")
 		}
+		r.Space = spaceuri.Canonical(r.Space)
 		at := r.RegisteredAt
 		if at.IsZero() {
 			at = o.Modified

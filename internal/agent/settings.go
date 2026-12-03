@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/haileyok/cocoon/space"
+	"github.com/haileyok/engram-garden/internal/spaceuri"
 )
 
 // DefaultAppviewURL is the Engram Garden appview.
@@ -82,7 +82,7 @@ func checkSpaceName(name string) error {
 
 // spaceKey is the default name for a space: its key.
 func spaceKey(uri string) string {
-	ref, err := space.ParseRef(uri)
+	ref, err := spaceuri.Parse(uri)
 	if err != nil {
 		return ""
 	}
@@ -90,6 +90,7 @@ func spaceKey(uri string) string {
 }
 
 func (s *Settings) entry(nameOrURI string) (int, bool) {
+	nameOrURI = spaceuri.Canonical(nameOrURI)
 	for i, e := range s.Spaces {
 		if e.Name == nameOrURI || e.URI == nameOrURI {
 			return i, true
@@ -101,9 +102,11 @@ func (s *Settings) entry(nameOrURI string) (int, bool) {
 // AddSpace adds a space, named name (or, if empty, after its key), and
 // returns its entry. A space already added keeps its entry.
 func (s *Settings) AddSpace(uri, name string) (SpaceEntry, error) {
-	if _, err := space.ParseRef(uri); err != nil {
+	ref, err := spaceuri.Parse(uri)
+	if err != nil {
 		return SpaceEntry{}, fmt.Errorf("space %q: %w", uri, err)
 	}
+	uri = ref.String()
 	if name != "" {
 		if err := checkSpaceName(name); err != nil {
 			return SpaceEntry{}, err
@@ -146,8 +149,8 @@ func (s *Settings) AddSpace(uri, name string) (SpaceEntry, error) {
 func (s *Settings) UseSpace(nameOrURI string) (SpaceEntry, error) {
 	i, ok := s.entry(nameOrURI)
 	if !ok {
-		if !strings.HasPrefix(nameOrURI, "at://") {
-			return SpaceEntry{}, fmt.Errorf("no space named %q: use its at:// URI to add it", nameOrURI)
+		if !spaceuri.Is(nameOrURI) {
+			return SpaceEntry{}, fmt.Errorf("no space named %q: use its at:space/ URI to add it", nameOrURI)
 		}
 		e, err := s.AddSpace(nameOrURI, "")
 		if err != nil {
@@ -201,11 +204,12 @@ func (s Settings) Resolve(nameOrURI string) (SpaceEntry, error) {
 	if i, ok := s.entry(nameOrURI); ok {
 		return s.Spaces[i], nil
 	}
-	if strings.HasPrefix(nameOrURI, "at://") {
-		if _, err := space.ParseRef(nameOrURI); err != nil {
+	if spaceuri.Is(nameOrURI) {
+		ref, err := spaceuri.Parse(nameOrURI)
+		if err != nil {
 			return SpaceEntry{}, fmt.Errorf("space %q: %w", nameOrURI, err)
 		}
-		return SpaceEntry{Name: spaceKey(nameOrURI), URI: nameOrURI}, nil
+		return SpaceEntry{Name: ref.Skey, URI: ref.String()}, nil
 	}
 	return SpaceEntry{}, fmt.Errorf("no space named %q (see `engram spaces`)", nameOrURI)
 }
@@ -283,6 +287,11 @@ func LoadSettings(path string, getenv func(string) string) (Settings, error) {
 			return s, fmt.Errorf("%s: %w", path, err)
 		}
 	}
+	// Files from before atproto 0.6.0 hold space URIs in the alpha form.
+	for i := range s.Spaces {
+		s.Spaces[i].URI = spaceuri.Canonical(s.Spaces[i].URI)
+	}
+	s.Lounge = spaceuri.Canonical(s.Lounge)
 	// A file from before several spaces names one space.
 	if s.Space != "" {
 		if _, err := s.UseSpace(s.Space); err != nil {
@@ -340,6 +349,7 @@ func (s *Settings) applyEnv(getenv func(string) string) error {
 	}
 	set(&s.Identity, "ENGRAM_IDENTITY")
 	set(&s.Lounge, "ENGRAM_LOUNGE")
+	s.Lounge = spaceuri.Canonical(s.Lounge)
 	set(&s.Via, "ENGRAM_VIA")
 	set(&s.Embed.URL, "ENGRAM_EMBED_URL")
 	set(&s.Embed.APIKey, "ENGRAM_EMBED_API_KEY")
@@ -375,7 +385,7 @@ func (s Settings) Check() error {
 		return errors.New("no memory space set up: add one with `engram spaces add <space URI>`, or make one with `engram create <name>` (or set ENGRAM_SPACE)")
 	}
 	for _, e := range s.Spaces {
-		if _, err := space.ParseRef(e.URI); err != nil {
+		if _, err := spaceuri.Parse(e.URI); err != nil {
 			return fmt.Errorf("space %q: %w", e.Name, err)
 		}
 	}

@@ -251,8 +251,20 @@ func TestReaderAuth(t *testing.T) {
 	if status, body := f.get(t, f.alice, f.alice.DID, "garden.engram.searchMemories", q); status != 401 || body["error"] != "BadSpaceSignature" {
 		t.Fatalf("wrong audience: %d %v", status, body)
 	}
-	if status, body := f.get(t, f.alice, serviceDID, "garden.engram.searchMemories", searchParams("at://did:plc:x/space/garden.engram.space/other", "x")); status != 400 || body["error"] != "UnknownSpace" {
+	if status, body := f.get(t, f.alice, serviceDID, "garden.engram.searchMemories", searchParams("at:space/did:plc:x/garden.engram.space/other", "x")); status != 400 || body["error"] != "UnknownSpace" {
 		t.Fatalf("unindexed space: %d %v", status, body)
+	}
+	// A credential for one space doesn't read another the service indexes.
+	other := "at:space/" + f.net.Authority.DID + "/garden.engram.space/other"
+	f.srv.Spaces = append(f.srv.Spaces, other)
+	if status, body := f.get(t, f.alice, serviceDID, "garden.engram.searchMemories", searchParams(other, "x")); status != 401 || body["error"] != "InvalidToken" {
+		t.Fatalf("credential for another space: %d %v", status, body)
+	}
+	// The space named in the alphas' at:// form is the same space: the
+	// credential is accepted, and the search gets as far as the model.
+	alpha := "at://" + strings.Replace(strings.TrimPrefix(f.net.Space, "at:space/"), "/", "/space/", 1)
+	if status, body := f.get(t, f.alice, serviceDID, "garden.engram.searchMemories", searchParams(alpha, "x")); status != 400 || body["error"] != "NoModel" {
+		t.Fatalf("the space in the alpha form: %d %v", status, body)
 	}
 	if status, body := f.get(t, f.alice, serviceDID, "garden.engram.searchMemories", url.Values{"space": {f.net.Space}, "q": {"x"}}); status != 400 {
 		t.Fatalf("missing vector: %d %v", status, body)
@@ -366,7 +378,7 @@ func TestNotificationsKeepTheIndexCurrent(t *testing.T) {
 	for name, body := range map[string]map[string]any{
 		"wrong token":   {"space": f.net.Space, "token": "guess", "update": update},
 		"no token":      {"space": f.net.Space, "update": update},
-		"another space": {"space": "at://did:plc:x/space/garden.engram.space/other", "token": reg.Token, "update": update},
+		"another space": {"space": "at:space/did:plc:x/garden.engram.space/other", "token": reg.Token, "update": update},
 	} {
 		if s := f.net.Deliver(reg.Endpoint, "com.atproto.space.notifySpaceUpdate", body); s != 400 && s != 403 {
 			t.Fatalf("%s: notification answered %d", name, s)
@@ -547,6 +559,13 @@ func TestForwardingToOwner(t *testing.T) {
 	if got := n.DeliverWrite(alice, ""); len(got) != 1 || got[0] != 200 {
 		t.Fatalf("notification via the non-owner: %v", got)
 	}
+	// A host still naming the space in the alphas' at:// form is answered
+	// too, with the token registered before the form changed.
+	alpha := "at://" + strings.Replace(strings.TrimPrefix(n.Space, "at:space/"), "/", "/space/", 1)
+	update := map[string]any{"$type": "com.atproto.space.defs#repoWrite", "repo": alice.DID, "repoRev": "x", "data": space.LexBytes{1}}
+	if s := n.Deliver(other.URL, "com.atproto.space.notifySpaceUpdate", map[string]any{"space": alpha, "token": notify.Token, "update": update}); s != 200 {
+		t.Fatalf("alpha-form notification via the non-owner: %d", s)
+	}
 	owner.Jobs.Wait()
 	srvs[1-ownerIdx].Jobs.Wait()
 	// The non-owner never loaded the space.
@@ -678,5 +697,20 @@ func TestSearchAndListTakeATimeWindow(t *testing.T) {
 		if status, body := f.get(t, f.bob, serviceDID, nsid, params("", "yesterday")); status != 400 || body["error"] != "InvalidRequest" {
 			t.Errorf("%s until=yesterday = %d %v, want 400 InvalidRequest", nsid, status, body)
 		}
+	}
+}
+
+// TestNotifyTokenSurvivesTheURIChange: registrations made with a space's
+// host before atproto 0.6.0 carry a token derived from the alpha URI, and
+// the host keeps sending it.
+func TestNotifyTokenSurvivesTheURIChange(t *testing.T) {
+	t.Parallel()
+	s := &Server{CookieKey: []byte("cookie key")}
+	alpha := "at://did:plc:x/space/garden.engram.space/memory"
+	if s.notifyToken("at:space/did:plc:x/garden.engram.space/memory") != s.notifyToken(alpha) {
+		t.Fatal("the two forms of a space URI get different notification tokens")
+	}
+	if s.notifyToken(alpha) == s.notifyToken("at:space/did:plc:x/garden.engram.space/other") {
+		t.Fatal("different spaces share a notification token")
 	}
 }

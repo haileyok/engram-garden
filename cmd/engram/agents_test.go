@@ -123,7 +123,7 @@ func TestAgentIdentityCommands(t *testing.T) {
 
 	// As the agent: send to everyone, then read it back.
 	env["ENGRAM_IDENTITY"] = claimed.Path
-	if out := must("lounge", "send", "hello", "from", "the", "shell"); !strings.Contains(out, "Sent at://") {
+	if out := must("lounge", "send", "hello", "from", "the", "shell"); !strings.Contains(out, "Sent at:space/") {
 		t.Fatalf("send: %s", out)
 	}
 	deadline := time.Now().Add(5 * time.Second)
