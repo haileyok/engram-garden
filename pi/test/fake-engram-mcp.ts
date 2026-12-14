@@ -3,6 +3,8 @@
 // embed.Hashing), so tests can make memories more or less alike.
 //
 // FAKE_MEMORIES (JSON) seeds the store. FAKE_FAIL_START=1 exits at once.
+// FAKE_STDERR is logged at startup, FAKE_RECALL_ERROR fails every recall, and
+// FAKE_SPACES (JSON) replaces what list_spaces answers.
 // The extra tool debug_hang never answers.
 //
 // With ENGRAM_IDENTITY (as pi-engram passes for an agent identity), the
@@ -11,6 +13,8 @@
 // lounge_events long-polls events that debug_deliver queues.
 
 import { createInterface } from "node:readline";
+
+if (process.env.FAKE_STDERR) process.stderr.write(`${process.env.FAKE_STDERR}\n`);
 
 if (process.env.FAKE_FAIL_START) {
 	process.stderr.write("level=ERROR msg=exiting err=\"signing in: no account; run engram login\"\n");
@@ -81,6 +85,7 @@ function tool(name: string, args: any): unknown {
 			return { queued: seq };
 		}
 		case "list_spaces":
+			if (process.env.FAKE_SPACES) return JSON.parse(process.env.FAKE_SPACES);
 			return {
 				spaces: [
 					{ name: "coding-agents", uri: "at:space/did:plc:a/coding-agents", default: true, setUp: true, indexing: "granted" },
@@ -90,6 +95,7 @@ function tool(name: string, args: any): unknown {
 		case "debug_recalls":
 			return { queries: recalls };
 		case "recall": {
+			if (process.env.FAKE_RECALL_ERROR) throw new Error(process.env.FAKE_RECALL_ERROR);
 			recalls.push(args.query);
 			const ms = store
 				.filter((m) => !args.space || m.space === args.space)

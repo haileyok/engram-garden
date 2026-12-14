@@ -73,6 +73,12 @@ Recall sends your prompts, and capture what it learns from the conversation, to
 your Engram appview and space. In `offDirs` (and everywhere with
 `CLAUDE_ENGRAM=0`) neither happens; the tools and skills stay.
 
+When something you can fix stops memory working, Claude Code shows one line
+about it, once a session: the sign-in has ended or ends within three days,
+a space isn't indexed, `engram-mcp` can't start, embedding fails (Ollama is
+down, or lacks the space's model), or `claude -p` has failed three times in a
+row.
+
 Errors and captured memories are logged in `~/.local/state/claude-engram/log`,
 and memories replaced by a merge are kept in `forgotten.jsonl` beside it.
 
