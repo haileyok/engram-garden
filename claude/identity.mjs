@@ -8,9 +8,9 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { config, errorText, isOff, log, STATE } from "./lib.mjs";
+import { safe, started } from "./paths.mjs";
 
 const dir = () => join(STATE, "identities");
-const safe = (s) => String(s).replace(/[^\w-]/g, "");
 
 const read = (path) => {
 	try {
@@ -24,16 +24,6 @@ function write(path, value) {
 	mkdirSync(join(path, ".."), { recursive: true, mode: 0o700 });
 	writeFileSync(`${path}.${process.pid}`, JSON.stringify(value), { mode: 0o600 });
 	renameSync(`${path}.${process.pid}`, path);
-}
-
-/** When a process started, so a reused pid isn't taken for the old one (Linux). */
-function started(pid) {
-	try {
-		const stat = readFileSync(`/proc/${Number(pid)}/stat`, "utf8");
-		return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19];
-	} catch {
-		return "";
-	}
 }
 
 /**

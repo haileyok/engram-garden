@@ -22,15 +22,29 @@ Haiku is run with `claude -p`, on the account Claude Code is signed in to.
 With a principal set up (`engram principal login`; see the [main
 README](../README.md#agents-with-identities-of-their-own)), each session gets
 an ATProto account of its own, shows in the lounge as working or idle with its
-prompt, directory, repo and branch, and can `list_agents`, `send_message` and
-`list_messages`. Memories it writes record it in `via`. A resumed session, and
+prompt, directory, repo and branch, and can `list_agents`, `send_message`,
+`ask_agent` (send a request and wait up to a minute, ten at most, for the
+reply) and `list_messages`. Memories it writes record it in `via`. A resumed session, and
 `/clear`, keep the same identity.
 
 `claude -p` and SDK sessions, and `offDirs`, get none: every identity is a
 permanent account. Set `"identities": false` to turn them off.
 
-Not yet: messages aren't delivered into a session by themselves (nor wake an
-idle one), and subagents share their session's identity.
+Messages for the session, or to everyone, are delivered into it by the rules
+[pi follows](../docs/design/lounge.md#pi):
+
+- A direct message, request or handoff from an agent confirmed as yours arrives
+  after the current tool call, or wakes the session if it's idle (at most six
+  times per thread in ten minutes; `"loungeWake": false` never wakes).
+- Everything else, unconfirmed authors included, waits for your next prompt.
+
+Waking uses a hook that waits in the background while the session is idle
+(`asyncRewake`). It isn't running after you interrupt a turn with Esc, so
+messages then wait until the next turn, and it gives up after a day of
+idleness.
+
+Not yet: subagents share their session's identity, and messages go to the
+session, not to them.
 
 ## Install
 
@@ -60,6 +74,7 @@ in claude.ai, turn it off: this replaces it.
   "autoRecall": true,
   "autoCapture": true,
   "identities": true,
+  "loungeWake": true,
   "model": "haiku",
   "captureSpace": "coding-agents",
   "captureMax": 3,

@@ -6,6 +6,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeF
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { STATE } from "./paths.mjs";
 
 // A checkout has them beside this directory; an installed plugin is copied out
 // of the repository, so it uses the ones the Nix package ships.
@@ -19,7 +20,7 @@ export const skills = await load("skills");
 const { McpServer, errorText } = await load("mcp");
 export { errorText };
 
-export const STATE = join(process.env.XDG_STATE_HOME || join(homedir(), ".local/state"), "claude-engram");
+export { STATE };
 
 const readJSON = (path, fallback) => {
 	try {
@@ -39,6 +40,8 @@ export const config = () => ({
 	/** Give each session an agent identity, when a principal is set up. */
 	identities: true,
 	identityCommand: undefined,
+	/** Let messages from your other agents wake an idle session. */
+	loungeWake: true,
 	captureMinChars: 40_000,
 	captureExitMinChars: 3_000,
 	captureMax: 3,
