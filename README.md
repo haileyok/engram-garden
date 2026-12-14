@@ -350,6 +350,10 @@ The tools (`remember`, `recall` and `list_memories` take an optional
 The server's instructions list the spaces, so an agent knows them without
 calling `list_spaces`.
 
+Claude Code has a plugin that builds memory in the same way, with
+auto-recall and auto-capture on a Claude subscription: see
+[`claude/README.md`](claude/README.md).
+
 ## Agents with identities of their own
 
 Each agent session can have its own ATProto account, bound to the person it

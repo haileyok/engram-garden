@@ -1,0 +1,6 @@
+{
+  "name": "engram-garden",
+  "description": "Engram Garden memory for coding agents",
+  "owner": { "name": "Engram Garden" },
+  "plugins": [{ "name": "engram", "source": "./claude", "description": "Engram Garden memory: auto-recall, auto-capture, shared skills" }]
+}

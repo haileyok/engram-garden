@@ -42,6 +42,15 @@ jobs:
       - run: nix build .#engram --print-build-logs
       - run: ./result/bin/engram help && test -x ./result/bin/engram-mcp
 
+  claude:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test claude/test/*.test.mjs
+
   web:
     runs-on: ubuntu-latest
     steps:
