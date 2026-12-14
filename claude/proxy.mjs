@@ -1,10 +1,69 @@
 // The engram MCP server Claude Code talks to: engram-mcp, except that
 // remember is compared with similar memories first (skip, merge or store),
 // and nothing that looks like a credential is written.
+//
+// It also holds the session's agent identity: engram-mcp signs in as it, and
+// what the hooks say the session is doing is published to the lounge.
+import { execFile } from "node:child_process";
+import { readFileSync, watchFile } from "node:fs";
+import { hostname } from "node:os";
 import { createInterface } from "node:readline";
-import { capture, engram, errorText, store } from "./lib.mjs";
+import { promisify } from "node:util";
+import { claim, presencePath } from "./identity.mjs";
+import { capture, engram, errorText, log, store } from "./lib.mjs";
 
-const srv = engram();
+const sessionId = process.env.CLAUDE_CODE_SESSION_ID;
+const claudePid = process.ppid;
+const cwd = process.env.CLAUDE_PROJECT_DIR || process.cwd();
+// Lounge tools the hooks and this proxy use; the model has no call for them.
+const INTERNAL = new Set(["lounge_events", "set_presence"]);
+
+let me;
+const srv = engram({
+	prepare: async () => {
+		me = await claim({ sessionId, claudePid, cwd });
+		return me ? { ENGRAM_IDENTITY: me.path } : {};
+	},
+});
+
+const git = async (...args) => {
+	try {
+		return (await promisify(execFile)("git", args, { cwd, timeout: 3000 })).stdout.trim();
+	} catch {
+		return "";
+	}
+};
+
+let publishing;
+/** Joins the lounge once, then publishes each change the hooks note. */
+function present(tools) {
+	if (publishing || !me || !tools.some((t) => t.name === "set_presence")) return;
+	const noted = () => {
+		try {
+			return JSON.parse(readFileSync(presencePath(claudePid), "utf8"));
+		} catch {
+			return {};
+		}
+	};
+	const set = (fields) => srv.callTool("set_presence", fields).catch((err) => log(`presence: ${errorText(err)}`));
+	publishing = (async () => {
+		const [remote, branch] = [await git("remote", "get-url", "origin"), await git("rev-parse", "--abbrev-ref", "HEAD")];
+		await set({
+			state: "idle",
+			kind: "session",
+			harness: "claude-code",
+			machine: hostname(),
+			sessionId,
+			cwd,
+			...(remote ? { repo: capture.sanitizeSource(remote) } : {}),
+			...(branch ? { branch } : {}),
+			...noted(),
+		});
+		watchFile(presencePath(claudePid), { interval: 1000 }, () => {
+			publishing = publishing.then(() => set(noted()));
+		});
+	})();
+}
 const reply = (id, body) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id, ...body })}\n`);
 const text = (s, isError = false) => ({ content: [{ type: "text", text: s }], isError });
 
@@ -42,7 +101,9 @@ async function handle(line) {
 		else if (method === "tools/list") {
 			await srv.start();
 			// remember answers in text here, so it can't promise engram-mcp's structured result.
-			const tools = (await srv.listTools()).map(({ outputSchema, ...t }) => (t.name === "remember" ? t : { ...t, outputSchema }));
+			const all = await srv.listTools();
+			present(all);
+			const tools = all.filter((t) => !INTERNAL.has(t.name)).map(({ outputSchema, ...t }) => (t.name === "remember" ? t : { ...t, outputSchema }));
 			reply(id, { result: { tools } });
 		} else if (method === "tools/call") reply(id, { result: await call(params) });
 		else reply(id, { error: { code: -32601, message: "method not found" } });

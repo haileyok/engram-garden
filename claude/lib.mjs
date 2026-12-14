@@ -36,6 +36,9 @@ export const config = () => ({
 	captureSpace: undefined,
 	/** Directories (and everything under them) where nothing is recalled or captured. */
 	offDirs: [],
+	/** Give each session an agent identity, when a principal is set up. */
+	identities: true,
+	identityCommand: undefined,
 	captureMinChars: 40_000,
 	captureExitMinChars: 3_000,
 	captureMax: 3,
@@ -68,7 +71,8 @@ export function updateState(id, change) {
 	renameSync(`${statePath(id)}.${process.pid}`, statePath(id));
 }
 
-export const engram = () => new McpServer({ command: process.env.CLAUDE_ENGRAM_MCP || "engram-mcp", args: [], env: {}, prepare: async () => ({}) });
+export const engram = ({ env = {}, prepare } = {}) =>
+	new McpServer({ command: process.env.CLAUDE_ENGRAM_MCP || "engram-mcp", args: [], env, prepare });
 
 /**
  * ask puts one question to a small model through Claude Code itself, so it

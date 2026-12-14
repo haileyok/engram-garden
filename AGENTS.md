@@ -39,6 +39,8 @@ Guidance for working on Engram Garden.
   work. It imports `pi/engram`'s `capture`, `judge`, `format`, `skills` and
   `mcp` modules, so keep those free of pi imports. `lib.mjs`'s `store` is a
   port of `storeConsolidated` in `pi/engram/index.ts`: change them together.
+  `identity.mjs` claims agent identities; its tests use `pi/test`'s fakes, and
+  must never reach the real `engram`.
   `node --test claude/test/*.test.mjs`.
 - `pi/`: the pi package (`pi install ./pi`): engram built into the pi
   agent. It runs `engram-mcp` as a child process (its own small MCP client
