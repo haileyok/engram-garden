@@ -172,11 +172,12 @@ async function runCapture(sessionId, transcript, cwd, minChars) {
 	try {
 		const all = lib.entries(transcript);
 		// claude -p and SDK runs are throwaway: not captured.
-		if (!all.length || all[0].entrypoint?.startsWith("sdk")) return;
+		if (!all.length || all[0].entrypoint?.startsWith("sdk")) return log(`capture ${sessionId}: skipped, ${all.length ? "a claude -p or SDK session" : "no transcript"}`);
 		const state = lib.readState(sessionId);
 		const span = all.slice(all.findIndex((e) => e.uuid === state.upTo) + 1);
 		const conversation = span.map((e) => e.text).join("\n\n");
 		if (conversation.length < Number(minChars)) return;
+		log(`capture ${sessionId}: reading ${conversation.length} chars`);
 		const cfg = config();
 		const { name, remote } = await project(cwd);
 		const known = Object.values(state.seen);
