@@ -3,7 +3,7 @@
 import { execFile, spawn } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, rmdirSync, statSync, symlinkSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
@@ -24,7 +24,7 @@ const emit = (event, { additionalContext, ...extra } = {}, { systemMessage } = {
 	if (systemMessage) out.messages.push(systemMessage);
 };
 function flush(input) {
-	const messages = [...out.messages, ...(["SessionStart", "UserPromptSubmit", "Stop"].includes(input.hook_event_name) ? lib.takeNotices(input.session_id) : [])];
+	const messages = [...out.messages, ...(["SessionStart", "UserPromptSubmit", "Stop"].includes(input.hook_event_name) ? lib.takeNotices(input.session_id, input.cwd) : [])];
 	const context = out.context.join("\n\n");
 	const body = {};
 	if (messages.length) body.systemMessage = messages.join("\n");
@@ -174,6 +174,11 @@ async function postTool(input) {
 
 /** Capture runs detached: it takes longer than a hook may hold up a session or an exit. */
 function captureLater(input, minChars) {
+	// No hook of an ended session will show its notices: pass them on. A capture
+	// still running reads `ended` and does the same with its own.
+	const ended = input.hook_event_name === "SessionEnd";
+	if (!!lib.readState(input.session_id).ended !== ended) lib.updateState(input.session_id, (s) => (s.ended = ended));
+	if (ended) lib.releaseNotices(input.session_id, input.cwd);
 	const cfg = config();
 	if (!cfg.autoCapture || isOff(input.cwd, cfg) || !input.transcript_path) return;
 	const args = [self, "capture", input.session_id, input.transcript_path, input.cwd, String(minChars)];
@@ -193,6 +198,21 @@ async function project(cwd) {
 	return { name: name?.toLowerCase() || undefined, remote: remote ? capture.sanitizeSource(remote) : undefined };
 }
 
+/** Tells the person what a capture stored; says nothing when it stored nothing. */
+function tellCaptured(sessionId, cwd, project, stored, merged, dropped) {
+	if (!stored.size) return;
+	const count = (n) => `${n} ${n === 1 ? "memory" : "memories"}`;
+	const [first] = stored.values();
+	const more = stored.size > 1 ? ` and ${stored.size - 1} more` : "";
+	const parts = [`◆ engram remembered ${count(stored.size)} from a session in ${project || basename(cwd)}: "${format.shorten(first.replace(/\s+/g, " "), 80)}"${more}`];
+	if (merged) parts.push(`merged in ${merged} older ${merged === 1 ? "memory" : "memories"} (originals in forgotten.jsonl beside the log)`);
+	if (dropped) parts.push(`dropped ${dropped} that named things not in the conversation`);
+	const where = join(lib.STATE, "log").replace(`${homedir()}/`, "~/");
+	lib.notice(sessionId, `${parts.join("; ")}. See ${where}`, { cwd });
+	// The session may have ended while this was reading.
+	if (lib.readState(sessionId).ended) lib.releaseNotices(sessionId, cwd);
+}
+
 /** One pass over the part of the transcript not read yet. CLAUDE_ENGRAM_DRY=1 stores nothing. */
 async function runCapture(sessionId, transcript, cwd, minChars) {
 	const dry = !!process.env.CLAUDE_ENGRAM_DRY;
@@ -205,6 +225,11 @@ async function runCapture(sessionId, transcript, cwd, minChars) {
 		return; // another pass is running
 	}
 	let srv;
+	// What to tell the person: new memories by URI, and how many older ones went into them.
+	const added = new Map();
+	let merged = 0;
+	let dropped = 0;
+	let projectName;
 	try {
 		const all = lib.entries(transcript);
 		// claude -p and SDK runs are throwaway: not captured.
@@ -216,6 +241,7 @@ async function runCapture(sessionId, transcript, cwd, minChars) {
 		log(`capture ${sessionId}: reading ${conversation.length} chars`);
 		const cfg = config();
 		const { name, remote } = await project(cwd);
+		projectName = name;
 		const known = Object.values(state.seen);
 		const stored = [];
 		// Memories record the session they were written for.
@@ -229,6 +255,7 @@ async function runCapture(sessionId, transcript, cwd, minChars) {
 			for (const c of capture.parseCandidates(answer, cfg.captureMax)) {
 				const missing = judge.ungrounded(c.text, [piece, cwd, name ?? "", new Date().toISOString(), ...stored].join("\n"));
 				if (missing.length) {
+					dropped++;
 					log(`dropped (names things not in the conversation: ${missing.join(", ")}): ${c.text}`);
 					continue;
 				}
@@ -244,6 +271,9 @@ async function runCapture(sessionId, transcript, cwd, minChars) {
 				if (r.action === "stored") {
 					stored.push(r.text);
 					known.push(r.text);
+					// One stored earlier in this pass and merged since isn't counted twice.
+					for (const uri of r.replaced) if (!added.delete(uri)) merged++;
+					added.set(r.uri, r.text);
 					lib.updateState(sessionId, (s) => (s.seen[r.uri] = r.text));
 					log(`captured ${r.uri}: ${r.text}`);
 				}
@@ -254,6 +284,8 @@ async function runCapture(sessionId, transcript, cwd, minChars) {
 	} finally {
 		srv?.close();
 		rmdirSync(lock);
+		// Also after a failure partway: what was stored by then is stored.
+		tellCaptured(sessionId, cwd, projectName, added, merged, dropped);
 	}
 }
 

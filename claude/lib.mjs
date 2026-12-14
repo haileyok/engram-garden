@@ -74,24 +74,62 @@ export function updateState(id, change) {
 }
 
 const noticePath = () => join(STATE, "notices.jsonl");
+// Undelivered notices are dropped after a week, and only the newest are kept.
+const NOTICE_AGE_MS = 7 * 24 * 60 * 60_000;
+const NOTICE_MAX = 20;
+/** How long a notice for any session waits for one in its own directory. */
+const NOTICE_ELSEWHERE_MS = 60 * 60_000;
 
-/** notice queues a line for the person, shown by whichever hook next runs for this session. */
-export function notice(sessionId, text) {
+/**
+ * notice queues a line for the person, shown by whichever hook next runs for
+ * this session. Without a sessionId it goes to whichever session runs next,
+ * preferring one in cwd.
+ */
+export function notice(sessionId, text, { cwd } = {}) {
 	mkdirSync(STATE, { recursive: true, mode: 0o700 });
-	appendFileSync(noticePath(), `${JSON.stringify({ sessionId, text })}\n`, { mode: 0o600 });
+	appendFileSync(noticePath(), `${JSON.stringify({ sessionId, cwd, text, at: Date.now() })}\n`, { mode: 0o600 });
 }
 
-/** takeNotices returns and removes the session's queued lines, and those for any session (no id). */
-export function takeNotices(sessionId) {
-	let lines;
+function queuedNotices() {
+	let raw;
 	try {
-		lines = readFileSync(noticePath(), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+		raw = readFileSync(noticePath(), "utf8");
 	} catch {
 		return [];
 	}
-	const mine = lines.filter((n) => !n.sessionId || n.sessionId === sessionId);
-	if (mine.length) writeFileSync(noticePath(), lines.filter((n) => !mine.includes(n)).map((n) => `${JSON.stringify(n)}\n`).join(""), { mode: 0o600 });
+	return raw.split("\n").flatMap((l) => {
+		try {
+			return [JSON.parse(l)];
+		} catch {
+			return [];
+		}
+	});
+}
+
+function writeNotices(lines) {
+	const tmp = `${noticePath()}.${process.pid}`;
+	writeFileSync(tmp, lines.map((n) => `${JSON.stringify(n)}\n`).join(""), { mode: 0o600 });
+	renameSync(tmp, noticePath());
+}
+
+/** takeNotices returns and removes the session's queued lines, and those for any session (no id). */
+export function takeNotices(sessionId, cwd) {
+	const all = queuedNotices();
+	const fresh = all.filter((n) => !(Date.now() - n.at > NOTICE_AGE_MS)).slice(-NOTICE_MAX);
+	// Nobody reads a claude -p or SDK run's messages: leave the unaddressed ones.
+	const headless = process.env.CLAUDE_CODE_ENTRYPOINT?.startsWith("sdk");
+	const mine = fresh.filter((n) =>
+		n.sessionId ? n.sessionId === sessionId : !headless && (!n.cwd || n.cwd === cwd || Date.now() - n.at > NOTICE_ELSEWHERE_MS),
+	);
+	if (mine.length || fresh.length < all.length) writeNotices(fresh.filter((n) => !mine.includes(n)));
 	return mine.map((n) => n.text);
+}
+
+/** releaseNotices hands an ended session's undelivered lines to whichever session runs next. */
+export function releaseNotices(sessionId, cwd) {
+	const all = queuedNotices();
+	if (!all.some((n) => n.sessionId === sessionId)) return;
+	writeNotices(all.map((n) => (n.sessionId === sessionId ? { ...n, sessionId: undefined, cwd: n.cwd ?? cwd, at: Date.now() } : n)));
 }
 
 export const engram = ({ env = {}, prepare } = {}) =>
