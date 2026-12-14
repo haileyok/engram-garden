@@ -47,6 +47,10 @@ Waking uses a hook that waits in the background while the session is idle
 messages then wait until the next turn, and it gives up after a day of
 idleness.
 
+After installing or updating the plugin, restart open sessions (`claude
+--continue` keeps the conversation). `/reload-plugins` doesn't start the waiter:
+a reloaded session can't be woken until it finishes another turn.
+
 Not yet: subagents share their session's identity, and messages go to the
 session, not to them.
 

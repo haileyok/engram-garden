@@ -67,7 +67,7 @@ test("one or two close candidates are used without asking the model", () => {
 		assert.equal(r.asked, false);
 		assert.deepEqual(r.uris, all);
 		assert.deepEqual(r.seen, all);
-		assert.match(r.block, /picked as relevant/);
+		assert.match(r.block, /recalled automatically/);
 	}
 });
 
@@ -76,7 +76,7 @@ test("the model is asked when a candidate is less close, or there are more than 
 		const r = recall(memories(...similarities));
 		assert.equal(r.asked, true, `${similarities}`);
 		assert.deepEqual(r.uris, ["at://m/0"]);
-		assert.match(r.block, /picked as relevant/);
+		assert.match(r.block, /recalled automatically/);
 	}
 });
 
@@ -86,7 +86,6 @@ test("recallFilter false picks by similarity alone", () => {
 	const near = recall(memories(900, 900, 800, 700), off);
 	assert.equal(near.asked, false);
 	assert.deepEqual(near.uris, ["at://m/0", "at://m/1"]);
-	assert.doesNotMatch(near.block, /picked as relevant/);
 	// Never under 650, even when that's within 80 of the best.
 	const floor = recall(memories(700, 600, 600), off);
 	assert.equal(floor.asked, false);
