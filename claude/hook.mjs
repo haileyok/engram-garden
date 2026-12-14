@@ -14,7 +14,24 @@ const { capture, judge, format, skills, config, isOff, log, errorText } = lib;
 const self = fileURLToPath(import.meta.url);
 const claudeSkills = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "skills");
 
-const emit = (event, extra, top = {}) => process.stdout.write(JSON.stringify({ ...top, hookSpecificOutput: { hookEventName: event, ...extra } }));
+// A hook answers with one JSON object, so everything it has to say is collected
+// and written once at the end: context for the model, and lines for the person.
+const out = { event: "", context: [], messages: [] };
+const emit = (event, { additionalContext, ...extra } = {}, { systemMessage } = {}) => {
+	out.event = event;
+	out.extra = { ...out.extra, ...extra };
+	if (additionalContext) out.context.push(additionalContext);
+	if (systemMessage) out.messages.push(systemMessage);
+};
+function flush(input) {
+	const messages = [...out.messages, ...(["SessionStart", "UserPromptSubmit", "Stop"].includes(input.hook_event_name) ? lib.takeNotices(input.session_id) : [])];
+	const context = out.context.join("\n\n");
+	const body = {};
+	if (messages.length) body.systemMessage = messages.join("\n");
+	if (context || Object.keys(out.extra ?? {}).length)
+		body.hookSpecificOutput = { hookEventName: out.event || input.hook_event_name, ...out.extra, ...(context ? { additionalContext: context } : {}) };
+	if (Object.keys(body).length) process.stdout.write(JSON.stringify(body));
+}
 
 /** Engram's skills, linked where Claude Code looks. Never replaces a skill of your own. */
 function linkSkills(cacheDir) {
@@ -242,7 +259,8 @@ try {
 		let raw = "";
 		for await (const chunk of process.stdin) raw += chunk;
 		const input = JSON.parse(raw);
-		if (event === "session-start") await sessionStart(input);
+		try {
+			if (event === "session-start") await sessionStart(input);
 		else if (event === "prompt") await prompt(input);
 		else if (event === "post-tool") await postTool(input);
 		else if (event === "stop") {
@@ -250,6 +268,10 @@ try {
 			captureLater(input, config().captureMinChars);
 		} else if (event === "idle") identity.note(process.env.CLAUDE_PID, input.cwd, { state: "idle" });
 		else if (event === "flush") captureLater(input, config().captureExitMinChars);
+		} finally {
+			// Even when the event's work failed, what was queued is still said.
+			flush(input);
+		}
 	}
 } catch (err) {
 	log(`${event}: ${errorText(err)}`);

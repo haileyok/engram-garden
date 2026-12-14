@@ -71,6 +71,27 @@ export function updateState(id, change) {
 	renameSync(`${statePath(id)}.${process.pid}`, statePath(id));
 }
 
+const noticePath = () => join(STATE, "notices.jsonl");
+
+/** notice queues a line for the person, shown by whichever hook next runs for this session. */
+export function notice(sessionId, text) {
+	mkdirSync(STATE, { recursive: true, mode: 0o700 });
+	appendFileSync(noticePath(), `${JSON.stringify({ sessionId, text })}\n`, { mode: 0o600 });
+}
+
+/** takeNotices returns and removes the session's queued lines, and those for any session (no id). */
+export function takeNotices(sessionId) {
+	let lines;
+	try {
+		lines = readFileSync(noticePath(), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+	} catch {
+		return [];
+	}
+	const mine = lines.filter((n) => !n.sessionId || n.sessionId === sessionId);
+	if (mine.length) writeFileSync(noticePath(), lines.filter((n) => !mine.includes(n)).map((n) => `${JSON.stringify(n)}\n`).join(""), { mode: 0o600 });
+	return mine.map((n) => n.text);
+}
+
 export const engram = ({ env = {}, prepare } = {}) =>
 	new McpServer({ command: process.env.CLAUDE_ENGRAM_MCP || "engram-mcp", args: [], env, prepare });
 
