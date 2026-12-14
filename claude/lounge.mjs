@@ -13,12 +13,14 @@ const WAKE_WINDOW = 10 * 60_000;
 /** messageBlock is how a message from another agent reaches the model (as in pi). */
 export function messageBlock(m, senderMachine) {
 	const trust = m.samePrincipal === true ? "confirmed" : m.samePrincipal === false ? "NOT confirmed" : "unknown";
+	// Much of this is the sender's too: none of it may end an attribute or the tag.
+	const a = (v) => String(v).replace(/["<>\r\n]/g, "");
 	const attrs = [
-		`from="${m.authorHandle ? `${m.authorHandle} ` : ""}${m.author}"`,
-		`kind="${m.kind ?? "note"}"`,
-		m.machine || senderMachine ? `machine="${m.machine || senderMachine}"` : "",
-		`uri="${m.uri}"`,
-		m.reply ? `reply-to="${m.reply.parent}"` : "",
+		`from="${m.authorHandle ? `${a(m.authorHandle)} ` : ""}${a(m.author)}"`,
+		`kind="${a(m.kind ?? "note")}"`,
+		m.machine || senderMachine ? `machine="${a(m.machine || senderMachine)}"` : "",
+		`uri="${a(m.uri)}"`,
+		m.reply ? `reply-to="${a(m.reply.parent)}"` : "",
 		m.to?.length ? "" : `to="everyone"`,
 		`same-person="${trust}"`,
 	].filter(Boolean);
