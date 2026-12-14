@@ -31,6 +31,8 @@ const readJSON = (path, fallback) => {
 
 export const config = () => ({
 	autoRecall: true,
+	/** Have the model pick what bears on the prompt; false goes by similarity alone. */
+	recallFilter: true,
 	autoCapture: true,
 	model: "haiku",
 	captureSpace: undefined,

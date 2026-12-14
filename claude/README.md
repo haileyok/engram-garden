@@ -6,7 +6,8 @@ subscription for its model work.
 
 - **Auto-recall.** Each prompt is searched for, Haiku picks the memories that
   bear on it, and they're added to the conversation. Expect a few seconds a
-  prompt.
+  prompt. When there are only one or two candidates and both are clearly close
+  (similarity 750 or more), they're used without asking Haiku.
 - **Auto-capture.** As a session grows, before compaction and when it ends,
   Haiku reads what's new and keeps the little worth keeping. `claude -p` and SDK
   sessions aren't captured.
@@ -58,6 +59,7 @@ in claude.ai, turn it off: this replaces it.
 ```json
 {
   "autoRecall": true,
+  "recallFilter": true,
   "autoCapture": true,
   "identities": true,
   "model": "haiku",
@@ -68,6 +70,11 @@ in claude.ai, turn it off: this replaces it.
   "offDirs": ["~/work"]
 }
 ```
+
+With `"recallFilter": false`, recall never asks the model: it takes up to 6
+memories by similarity alone (at least 650, and within 80 of the best), which is
+faster and costs nothing but lets through more that is beside the point. The
+one-or-two shortcut above still applies.
 
 Recall sends your prompts, and capture what it learns from the conversation, to
 your Engram appview and space. In `offDirs` (and everywhere with

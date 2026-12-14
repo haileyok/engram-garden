@@ -106,19 +106,24 @@ async function prompt(input) {
 	}
 	const candidates = found.memories.filter((m) => (m.similarity ?? 0) >= 600 && !state.seen[m.uri]).slice(0, 12);
 	if (!candidates.length) return;
-	let picked;
-	let filtered = true;
-	try {
-		const numbered = candidates.map((m, i) => ({ id: i, text: m.text, createdAt: m.createdAt, space: m.space }));
-		const answer = await lib.ask(judge.FILTER_PROMPT, judge.filterPrompt(text, context, numbered), 7000);
-		picked = judge.parseFilter(answer, numbered.map((m) => m.id)).slice(0, 6).map((k) => {
-			const c = candidates[k.id];
-			const useExtract = k.relevant && c.text.length > 700 && judge.grounded(k.relevant, c.text);
-			return { ...c, relevant: useExtract ? k.relevant : undefined };
-		});
-	} catch (err) {
-		log(`recall filter: ${errorText(err)}`);
-		filtered = false;
+	// One or two clearly close results need no second opinion (as in pi).
+	const obvious = candidates.length <= 2 && candidates.every((m) => m.similarity >= 750);
+	let picked = obvious ? candidates : undefined;
+	if (!picked && cfg.recallFilter) {
+		try {
+			const numbered = candidates.map((m, i) => ({ id: i, text: m.text, createdAt: m.createdAt, space: m.space }));
+			const answer = await lib.ask(judge.FILTER_PROMPT, judge.filterPrompt(text, context, numbered), 7000);
+			picked = judge.parseFilter(answer, numbered.map((m) => m.id)).slice(0, 6).map((k) => {
+				const c = candidates[k.id];
+				const useExtract = k.relevant && c.text.length > 700 && judge.grounded(k.relevant, c.text);
+				return { ...c, relevant: useExtract ? k.relevant : undefined };
+			});
+		} catch (err) {
+			log(`recall filter: ${errorText(err)}`);
+		}
+	}
+	const filtered = !!picked;
+	if (!filtered) {
 		const floor = Math.max(650, Math.max(...candidates.map((m) => m.similarity)) - 80);
 		picked = candidates.filter((m) => m.similarity >= floor).slice(0, 6);
 	}
