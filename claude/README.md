@@ -9,7 +9,10 @@ subscription for its model work.
   prompt.
 - **Auto-capture.** As a session grows, before compaction and when it ends,
   Haiku reads what's new and keeps the little worth keeping. `claude -p` and SDK
-  sessions aren't captured.
+  sessions aren't captured. When something is stored, you're told at the
+  session's next start, prompt or stop (for a session that has ended, the next
+  one, preferably in the same directory). Notices not shown in a week are
+  dropped.
 - **Tools.** engram-mcp's tools; `remember` skips what's already stored and
   merges updates into your own older memories.
 - **Skills.** The spaces' skills are linked into `~/.claude/skills`, and edits
