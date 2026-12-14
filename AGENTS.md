@@ -33,6 +33,13 @@ Guidance for working on Engram Garden.
   (`python/tests/fixtures/go.json`, written by `internal/lex/pyinterop_test.go`
   with `ENGRAM_WRITE_PY_FIXTURES=1`); Go in turn verifies what Python made
   (`python.json`, from `python/tests/make_fixtures.py`). `make python-test`.
+- `claude/`: the Claude Code plugin (marketplace in
+  `.claude-plugin/marketplace.json`): the counterpart of `pi/`, as hooks and an
+  MCP proxy over `engram-mcp`, with Haiku through `claude -p` for the model
+  work. It imports `pi/engram`'s `capture`, `judge`, `format`, `skills` and
+  `mcp` modules, so keep those free of pi imports. `lib.mjs`'s `store` is a
+  port of `storeConsolidated` in `pi/engram/index.ts`: change them together.
+  `node --test claude/test/*.test.mjs`.
 - `pi/`: the pi package (`pi install ./pi`): engram built into the pi
   agent. It runs `engram-mcp` as a child process (its own small MCP client
   in `engram/mcp.ts`, so no dependencies), wraps the memory tools as pi

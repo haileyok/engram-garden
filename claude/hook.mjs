@@ -1,0 +1,236 @@
+// Every hook event: node hook.mjs <event>, with the hook's JSON on stdin.
+// A hook never fails the session: errors go to ~/.local/state/claude-engram/log.
+import { execFile, spawn } from "node:child_process";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, rmdirSync, statSync, symlinkSync, unlinkSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+
+if (process.env.CLAUDE_ENGRAM_CHILD) process.exit(0);
+const lib = await import("./lib.mjs");
+const { capture, judge, format, skills, config, isOff, log, errorText } = lib;
+const self = fileURLToPath(import.meta.url);
+const claudeSkills = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "skills");
+
+const emit = (event, extra, top = {}) => process.stdout.write(JSON.stringify({ ...top, hookSpecificOutput: { hookEventName: event, ...extra } }));
+
+/** Engram's skills, linked where Claude Code looks. Never replaces a skill of your own. */
+function linkSkills(cacheDir) {
+	mkdirSync(claudeSkills, { recursive: true });
+	for (const name of readdirSync(claudeSkills)) {
+		const path = join(claudeSkills, name);
+		if (lstatSync(path).isSymbolicLink() && readlinkSync(path).startsWith(`${cacheDir}/`) && !existsSync(path)) unlinkSync(path);
+	}
+	for (const s of skills.cachedSkills(cacheDir)) {
+		try {
+			symlinkSync(join(cacheDir, s.name), join(claudeSkills, s.name));
+		} catch (err) {
+			if (err.code !== "EEXIST") throw err;
+		}
+	}
+}
+
+async function sessionStart(input) {
+	const srv = lib.engram();
+	const cacheDir = skills.skillsCacheDir();
+	try {
+		if (input.source === "compact" || input.source === "clear") lib.updateState(input.session_id, (s) => (s.seen = {}));
+		await srv.start();
+		const { spaces } = await srv.call("list_spaces", {});
+		const out = await srv.call("list_skills", { content: true });
+		skills.writeSkills(cacheDir, out.skills);
+		linkSkills(cacheDir);
+		const cfg = config();
+		const off = isOff(input.cwd, cfg);
+		const parts = [
+			"Engram is your long-term memory: memory spaces shared with the person's other agents and your past sessions. Use it (the engram MCP tools: recall, remember, get_memory, list_memories, forget).",
+			format.spacesSummary(spaces),
+			off
+				? "Automatic recall and capture are switched off for this directory. Don't store anything from this session with remember unless the person asks."
+				: "Memories that look relevant to each request are recalled automatically into a <memories> block. When those miss, or before work that may have history, call recall yourself. The conversation is also read in the background for memories worth keeping, so don't store routine progress. Do call remember, as soon as you learn them, for decisions and their reasons, the person's preferences and corrections, gotchas, and milestones such as merges and deploys.",
+			`Skills kept in Engram are linked into ${claudeSkills} and listed with your other skills. Every agent in their space uses them: when a skill's steps turn out wrong or out of date, fix its SKILL.md there and the change is saved to Engram. Make new shared skills with save_skill.`,
+			"Everyone in a space can read what's stored there: never store secrets or credentials.",
+		];
+		emit("SessionStart", { additionalContext: parts.join("\n\n"), reloadSkills: true });
+	} finally {
+		srv.close();
+	}
+}
+
+async function prompt(input) {
+	const cfg = config();
+	const text = (input.prompt ?? "").trim();
+	if (!cfg.autoRecall || isOff(input.cwd, cfg) || text.length < 12 || /^[/<!]/.test(text)) return;
+	const state = lib.readState(input.session_id);
+	const context = judge.lastExchange(lib.entries(input.transcript_path).filter((e) => e.message.content));
+	const query = text.length < 200 && context ? `${text}\n\n${context}` : text;
+	const srv = lib.engram();
+	let found;
+	try {
+		await srv.start();
+		found = await srv.call("recall", { query: format.shorten(query, 1600), limit: Math.min(12 + Object.keys(state.seen).length, 30) }, AbortSignal.timeout(6000));
+	} finally {
+		srv.close();
+	}
+	const candidates = found.memories.filter((m) => (m.similarity ?? 0) >= 600 && !state.seen[m.uri]).slice(0, 12);
+	if (!candidates.length) return;
+	let picked;
+	let filtered = true;
+	try {
+		const numbered = candidates.map((m, i) => ({ id: i, text: m.text, createdAt: m.createdAt, space: m.space }));
+		const answer = await lib.ask(judge.FILTER_PROMPT, judge.filterPrompt(text, context, numbered), 7000);
+		picked = judge.parseFilter(answer, numbered.map((m) => m.id)).slice(0, 6).map((k) => {
+			const c = candidates[k.id];
+			const useExtract = k.relevant && c.text.length > 700 && judge.grounded(k.relevant, c.text);
+			return { ...c, relevant: useExtract ? k.relevant : undefined };
+		});
+	} catch (err) {
+		log(`recall filter: ${errorText(err)}`);
+		filtered = false;
+		const floor = Math.max(650, Math.max(...candidates.map((m) => m.similarity)) - 80);
+		picked = candidates.filter((m) => m.similarity >= floor).slice(0, 6);
+	}
+	if (!picked.length) return;
+	lib.updateState(input.session_id, (s) => {
+		for (const m of picked) s.seen[m.uri] = m.text;
+	});
+	emit("UserPromptSubmit", { additionalContext: format.recallBlock(picked, 700, filtered) }, { systemMessage: `◆ engram recalled ${picked.length} ${picked.length === 1 ? "memory" : "memories"}` });
+}
+
+async function postTool(input) {
+	if (!/\.claude\/skills|pi-engram\/skills/.test(JSON.stringify(input.tool_input ?? {}))) return;
+	const cacheDir = skills.skillsCacheDir();
+	const dirty = skills.dirtySkills(cacheDir);
+	if (!dirty.length) return;
+	const srv = lib.engram();
+	const lines = [];
+	try {
+		await srv.start();
+		for (const name of dirty) {
+			try {
+				const dir = join(cacheDir, name);
+				const before = skills.dirHash(dir);
+				const s = skills.readSkillDir(dir);
+				if (s.name !== name) throw new Error("the frontmatter's name must be the directory's name");
+				if ([s.description, s.instructions, ...(s.files ?? []).map((f) => f.content)].some(capture.looksSecret))
+					throw new Error("it looks like it contains a credential");
+				const known = skills.cachedSkills(cacheDir).find((k) => k.name === name);
+				const out = await srv.call("save_skill", {
+					name,
+					description: s.description,
+					instructions: s.instructions,
+					files: s.files ?? [],
+					disableModelInvocation: !!s.disableModelInvocation,
+					...(known?.space ? { space: known.space } : {}),
+				});
+				skills.markSaved(cacheDir, name, { space: out.space, uri: out.uri }, before);
+				lines.push(`[engram] Saved skill ${name} for every agent in its space (${out.uri}).`);
+			} catch (err) {
+				lines.push(`[engram] Skill ${name} changed, but wasn't saved to Engram: ${errorText(err)}`);
+			}
+		}
+	} finally {
+		srv.close();
+	}
+	emit("PostToolUse", { additionalContext: lines.join("\n") });
+}
+
+/** Capture runs detached: it takes longer than a hook may hold up a session or an exit. */
+function captureLater(input, minChars) {
+	const cfg = config();
+	if (!cfg.autoCapture || isOff(input.cwd, cfg) || !input.transcript_path) return;
+	const args = [self, "capture", input.session_id, input.transcript_path, input.cwd, String(minChars)];
+	spawn(process.execPath, args, { detached: true, stdio: "ignore" }).unref();
+}
+
+async function project(cwd) {
+	const git = async (...args) => {
+		try {
+			return (await promisify(execFile)("git", args, { cwd, timeout: 3000 })).stdout.trim();
+		} catch {
+			return "";
+		}
+	};
+	const [common, remote] = [await git("rev-parse", "--path-format=absolute", "--git-common-dir"), await git("remote", "get-url", "origin")];
+	const name = remote.match(/[/:]([^/:]+?)(\.git)?$/)?.[1] ?? common.replace(/\/\.git\/?$/, "").split("/").pop();
+	return { name: name?.toLowerCase() || undefined, remote: remote ? capture.sanitizeSource(remote) : undefined };
+}
+
+/** One pass over the part of the transcript not read yet. CLAUDE_ENGRAM_DRY=1 stores nothing. */
+async function runCapture(sessionId, transcript, cwd, minChars) {
+	const dry = !!process.env.CLAUDE_ENGRAM_DRY;
+	mkdirSync(join(lib.STATE, "sessions"), { recursive: true, mode: 0o700 });
+	const lock = join(lib.STATE, "sessions", `${sessionId}.lock`);
+	try {
+		if (existsSync(lock) && Date.now() - statSync(lock).mtimeMs > 15 * 60_000) rmdirSync(lock);
+		mkdirSync(lock);
+	} catch {
+		return; // another pass is running
+	}
+	let srv;
+	try {
+		const all = lib.entries(transcript);
+		// claude -p and SDK runs are throwaway: not captured.
+		if (!all.length || all[0].entrypoint?.startsWith("sdk")) return;
+		const state = lib.readState(sessionId);
+		const span = all.slice(all.findIndex((e) => e.uuid === state.upTo) + 1);
+		const conversation = span.map((e) => e.text).join("\n\n");
+		if (conversation.length < Number(minChars)) return;
+		const cfg = config();
+		const { name, remote } = await project(cwd);
+		const known = Object.values(state.seen);
+		const stored = [];
+		srv = lib.engram();
+		await srv.start();
+		const today = new Date().toISOString().slice(0, 10);
+		for (const piece of capture.chunks(conversation, 80_000)) {
+			const shown = capture.userPrompt(piece, { project: name, cwd, date: today, known, max: cfg.captureMax });
+			const answer = await lib.ask(capture.SYSTEM_PROMPT, shown, 120_000);
+			for (const c of capture.parseCandidates(answer, cfg.captureMax)) {
+				const missing = judge.ungrounded(c.text, [piece, cwd, name ?? "", new Date().toISOString(), ...stored].join("\n"));
+				if (missing.length) {
+					log(`dropped (names things not in the conversation: ${missing.join(", ")}): ${c.text}`);
+					continue;
+				}
+				if (dry) {
+					console.log(JSON.stringify(c));
+					continue;
+				}
+				const r = await lib.store(
+					srv,
+					{ text: c.text, tags: capture.memoryTags(["auto", ...(name ? [name] : []), ...c.tags]), source: remote && !capture.looksSecret(remote) ? remote : cwd, space: cfg.captureSpace },
+					{ quickSkip: true },
+				);
+				if (r.action === "stored") {
+					stored.push(r.text);
+					known.push(r.text);
+					lib.updateState(sessionId, (s) => (s.seen[r.uri] = r.text));
+					log(`captured ${r.uri}: ${r.text}`);
+				}
+			}
+		}
+		if (dry) console.log(`dry run: read ${conversation.length} chars`);
+		else lib.updateState(sessionId, (s) => (s.upTo = span.at(-1).uuid));
+	} finally {
+		srv?.close();
+		rmdirSync(lock);
+	}
+}
+
+const [event, ...args] = process.argv.slice(2);
+try {
+	if (event === "capture") await runCapture(...args);
+	else {
+		let raw = "";
+		for await (const chunk of process.stdin) raw += chunk;
+		const input = JSON.parse(raw);
+		if (event === "session-start") await sessionStart(input);
+		else if (event === "prompt") await prompt(input);
+		else if (event === "post-tool") await postTool(input);
+		else if (event === "stop") captureLater(input, config().captureMinChars);
+		else if (event === "flush") captureLater(input, config().captureExitMinChars);
+	}
+} catch (err) {
+	log(`${event}: ${errorText(err)}`);
+}
