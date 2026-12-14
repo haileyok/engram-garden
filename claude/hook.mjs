@@ -1,5 +1,6 @@
 // Every hook event: node hook.mjs <event>, with the hook's JSON on stdin.
-// A hook never fails the session: errors go to ~/.local/state/claude-engram/log.
+// A hook never fails the session: errors go to ~/.local/state/claude-engram/log,
+// and the ones the person can fix are also said to them (lib.diagnose).
 import { execFile, spawn } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, rmdirSync, statSync, symlinkSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
@@ -59,12 +60,14 @@ const loungeSection = (me) =>
 
 async function sessionStart(input) {
 	const claimed = identity.claim({ sessionId: input.session_id, claudePid: process.env.CLAUDE_PID, cwd: input.cwd });
-	const srv = lib.engram();
+	lib.setCurrentSession(process.env.CLAUDE_PID, input.session_id);
+	const srv = lib.engram({ startTimeoutMs: 15_000 });
 	const cacheDir = skills.skillsCacheDir();
 	try {
 		if (input.source === "compact" || input.source === "clear") lib.updateState(input.session_id, (s) => (s.seen = {}));
 		await srv.start();
-		const { spaces } = await srv.call("list_spaces", {});
+		const { spaces, note } = await srv.call("list_spaces", {});
+		lib.inspect(srv, { spaces, note });
 		const out = await srv.call("list_skills", { content: true });
 		skills.writeSkills(cacheDir, out.skills);
 		linkSkills(cacheDir);
@@ -83,6 +86,7 @@ async function sessionStart(input) {
 		if (me) parts.push(loungeSection(me));
 		emit("SessionStart", { additionalContext: parts.join("\n\n"), reloadSkills: true });
 	} finally {
+		lib.inspect(srv);
 		srv.close();
 	}
 }
@@ -96,12 +100,13 @@ async function prompt(input) {
 	const state = lib.readState(input.session_id);
 	const context = judge.lastExchange(lib.entries(input.transcript_path).filter((e) => e.message.content));
 	const query = text.length < 200 && context ? `${text}\n\n${context}` : text;
-	const srv = lib.engram();
+	const srv = lib.engram({ startTimeoutMs: 15_000 });
 	let found;
 	try {
 		await srv.start();
 		found = await srv.call("recall", { query: format.shorten(query, 1600), limit: Math.min(12 + Object.keys(state.seen).length, 30) }, AbortSignal.timeout(6000));
 	} finally {
+		lib.inspect(srv, found);
 		srv.close();
 	}
 	const candidates = found.memories.filter((m) => (m.similarity ?? 0) >= 600 && !state.seen[m.uri]).slice(0, 12);
@@ -291,11 +296,14 @@ async function runCapture(sessionId, transcript, cwd, minChars) {
 
 const [event, ...args] = process.argv.slice(2);
 try {
-	if (event === "capture") await runCapture(...args);
-	else {
+	if (event === "capture") {
+		lib.inSession(args[0]);
+		await runCapture(...args);
+	} else {
 		let raw = "";
 		for await (const chunk of process.stdin) raw += chunk;
 		const input = JSON.parse(raw);
+		lib.inSession(input.session_id);
 		try {
 			if (event === "session-start") await sessionStart(input);
 		else if (event === "prompt") await prompt(input);
@@ -305,11 +313,16 @@ try {
 			captureLater(input, config().captureMinChars);
 		} else if (event === "idle") identity.note(process.env.CLAUDE_PID, input.cwd, { state: "idle" });
 		else if (event === "flush") captureLater(input, config().captureExitMinChars);
+		} catch (err) {
+			lib.diagnose(errorText(err));
+			throw err;
 		} finally {
 			// Even when the event's work failed, what was queued is still said.
 			flush(input);
 		}
 	}
 } catch (err) {
+	// Shown by the session's next hook (the others' errors were, above).
+	if (event === "capture") lib.diagnose(errorText(err));
 	log(`${event}: ${errorText(err)}`);
 }

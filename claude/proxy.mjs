@@ -10,7 +10,7 @@ import { hostname } from "node:os";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 import { claim, presencePath } from "./identity.mjs";
-import { capture, engram, errorText, log, store } from "./lib.mjs";
+import { capture, currentSession, diagnose, engram, errorText, inSession, inspect, log, store } from "./lib.mjs";
 
 const sessionId = process.env.CLAUDE_CODE_SESSION_ID;
 const claudePid = process.ppid;
@@ -94,6 +94,7 @@ async function handle(line) {
 	}
 	const { id, method, params } = msg;
 	if (id === undefined) return;
+	inSession(currentSession(claudePid) ?? sessionId);
 	try {
 		if (method === "initialize")
 			reply(id, { result: { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "engram", version: "0.1.0" } } });
@@ -105,9 +106,15 @@ async function handle(line) {
 			present(all);
 			const tools = all.filter((t) => !INTERNAL.has(t.name)).map(({ outputSchema, ...t }) => (t.name === "remember" ? t : { ...t, outputSchema }));
 			reply(id, { result: { tools } });
-		} else if (method === "tools/call") reply(id, { result: await call(params) });
-		else reply(id, { error: { code: -32601, message: "method not found" } });
+		} else if (method === "tools/call") {
+			const result = await call(params);
+			// The model sees a failure; the person is told what they can fix.
+			if (result.isError) diagnose(result.content?.[0]?.text);
+			else inspect(undefined, result.structuredContent);
+			reply(id, { result });
+		} else reply(id, { error: { code: -32601, message: "method not found" } });
 	} catch (err) {
+		diagnose(errorText(err));
 		if (method === "tools/call") reply(id, { result: text(errorText(err), true) });
 		else reply(id, { error: { code: -32603, message: errorText(err) } });
 	}
