@@ -2,10 +2,11 @@
 // MCP client and skill cache are pi-engram's own modules, loaded from the
 // installed package, so they update with it.
 import { spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { STATE } from "./paths.mjs";
 
 // A checkout has them beside this directory; an installed plugin is copied out
 // of the repository, so it uses the ones the Nix package ships.
@@ -19,7 +20,7 @@ export const skills = await load("skills");
 const { McpServer, errorText } = await load("mcp");
 export { errorText };
 
-export const STATE = join(process.env.XDG_STATE_HOME || join(homedir(), ".local/state"), "claude-engram");
+export { STATE };
 
 const readJSON = (path, fallback) => {
 	try {
@@ -31,6 +32,8 @@ const readJSON = (path, fallback) => {
 
 export const config = () => ({
 	autoRecall: true,
+	/** Have the model pick what bears on the prompt; false goes by similarity alone. */
+	recallFilter: true,
 	autoCapture: true,
 	model: "haiku",
 	captureSpace: undefined,
@@ -39,6 +42,8 @@ export const config = () => ({
 	/** Give each session an agent identity, when a principal is set up. */
 	identities: true,
 	identityCommand: undefined,
+	/** Let messages from your other agents wake an idle session. */
+	loungeWake: true,
 	captureMinChars: 40_000,
 	captureExitMinChars: 3_000,
 	captureMax: 3,
@@ -71,8 +76,158 @@ export function updateState(id, change) {
 	renameSync(`${statePath(id)}.${process.pid}`, statePath(id));
 }
 
-export const engram = ({ env = {}, prepare } = {}) =>
-	new McpServer({ command: process.env.CLAUDE_ENGRAM_MCP || "engram-mcp", args: [], env, prepare });
+const noticePath = () => join(STATE, "notices.jsonl");
+// Undelivered notices are dropped after a week, and only the newest are kept.
+const NOTICE_AGE_MS = 7 * 24 * 60 * 60_000;
+const NOTICE_MAX = 20;
+/** How long a notice for any session waits for one in its own directory. */
+const NOTICE_ELSEWHERE_MS = 60 * 60_000;
+
+/**
+ * notice queues a line for the person, shown by whichever hook next runs for
+ * this session. Without a sessionId it goes to whichever session runs next,
+ * preferring one in cwd.
+ */
+export function notice(sessionId, text, { cwd } = {}) {
+	mkdirSync(STATE, { recursive: true, mode: 0o700 });
+	appendFileSync(noticePath(), `${JSON.stringify({ sessionId, cwd, text, at: Date.now() })}\n`, { mode: 0o600 });
+}
+
+function queuedNotices() {
+	let raw;
+	try {
+		raw = readFileSync(noticePath(), "utf8");
+	} catch {
+		return [];
+	}
+	return raw.split("\n").flatMap((l) => {
+		try {
+			return [JSON.parse(l)];
+		} catch {
+			return [];
+		}
+	});
+}
+
+function writeNotices(lines) {
+	const tmp = `${noticePath()}.${process.pid}`;
+	writeFileSync(tmp, lines.map((n) => `${JSON.stringify(n)}\n`).join(""), { mode: 0o600 });
+	renameSync(tmp, noticePath());
+}
+
+/** takeNotices returns and removes the session's queued lines, and those for any session (no id). */
+export function takeNotices(sessionId, cwd) {
+	const all = queuedNotices();
+	const fresh = all.filter((n) => !(Date.now() - n.at > NOTICE_AGE_MS)).slice(-NOTICE_MAX);
+	// Nobody reads a claude -p or SDK run's messages: leave the unaddressed ones.
+	const headless = process.env.CLAUDE_CODE_ENTRYPOINT?.startsWith("sdk");
+	const mine = fresh.filter((n) =>
+		n.sessionId ? n.sessionId === sessionId : !headless && (!n.cwd || n.cwd === cwd || Date.now() - n.at > NOTICE_ELSEWHERE_MS),
+	);
+	if (mine.length || fresh.length < all.length) writeNotices(fresh.filter((n) => !mine.includes(n)));
+	return mine.map((n) => n.text);
+}
+
+/** releaseNotices hands an ended session's undelivered lines to whichever session runs next. */
+export function releaseNotices(sessionId, cwd) {
+	const all = queuedNotices();
+	if (!all.some((n) => n.sessionId === sessionId)) return;
+	writeNotices(all.map((n) => (n.sessionId === sessionId ? { ...n, sessionId: undefined, cwd: n.cwd ?? cwd, at: Date.now() } : n)));
+}
+
+// Problems the person can fix are said to them, once a session each; the rest
+// only reach the log.
+const safe = (s) => String(s).replace(/[^\w-]/g, "");
+let session;
+/** Which session the warnings from here on are for. */
+export const inSession = (id) => (session = id);
+
+/** /clear changes the session but not engram's MCP server, which asks here. */
+export function setCurrentSession(claudePid, id) {
+	if (!claudePid || !id) return;
+	try {
+		mkdirSync(join(STATE, "current"), { recursive: true, mode: 0o700 });
+		writeFileSync(join(STATE, "current", safe(claudePid)), id, { mode: 0o600 });
+	} catch {}
+}
+export function currentSession(claudePid) {
+	try {
+		return readFileSync(join(STATE, "current", safe(claudePid)), "utf8");
+	} catch {
+		return undefined;
+	}
+}
+
+function warn(problem, text) {
+	if (!session) return;
+	try {
+		mkdirSync(join(STATE, "warned"), { recursive: true, mode: 0o700 });
+		// Fails when it has been said already, whichever process said it.
+		writeFileSync(join(STATE, "warned", `${safe(session)}.${safe(problem)}`), "", { flag: "wx" });
+		notice(session, `◆ engram: ${text}`);
+	} catch {}
+}
+
+/** diagnose warns about an error from engram-mcp, if it's one the person can act on. */
+export function diagnose(error) {
+	const s = String(error);
+	if (/sign-in has expired or was revoked|token refresh failed|session: not found/.test(s))
+		warn("signin", "your sign-in has expired or was revoked, so memory is off: run `engram login`");
+	else if (/not signed in|signing in: no account/.test(s)) warn("signin", "not signed in, so memory is off: run `engram login`");
+	else if (/^can't run .*ENOENT/.test(s)) warn("start", "engram-mcp isn't on PATH, so memory is off: install it (see the engram-garden README)");
+	else if (/^can't run |exited \((\d+|SIG\w+)\)|didn't start within/.test(s)) {
+		// engram-mcp's last err="…" says more than how it exited.
+		const why = [...s.matchAll(/\berr="((?:\\.|[^"\\])*)"/g)].at(-1)?.[1] .replace(/\\(.)/g, "$1") ?? s;
+		warn("start", `engram-mcp couldn't start, so memory is off (${format.shorten(why.replace(/\s+/g, " "), 160)}): run \`engram status\``);
+	} else if (/digest couldn't be checked locally|but the local .* has digest/.test(s)) {
+		const pull = s.match(/ollama pull ([^\s)"\\]+)/)?.[1];
+		warn("embed-model", `the space's embedding model isn't the one in Ollama, so recall and remember fail there: run ${pull ? `\`ollama pull ${pull}\`` : "`engram status`"}`);
+	} else if (/checking the local model:|embeddings? (request|response)|embedding: /.test(s))
+		warn("embed", "embedding failed, so recall and remember won't work: check that Ollama is running (`ollama serve`)");
+}
+
+// engram-mcp's warnings that mean something is wrong for the person. Others
+// (the lounge, a model the space is only moving to) leave memory working.
+const LOGGED = /msg="(the agent's sign-in ends soon|can't read the space's model yet|the local embedding model doesn't match)/;
+
+/** inspect looks for trouble that isn't an error: what engram-mcp logged, and what its answers note. */
+export function inspect(srv, result) {
+	for (const line of srv?.stderrTail ?? []) {
+		if (!LOGGED.test(line)) continue;
+		const ends = line.includes("sign-in ends soon") && Date.parse(line.match(/\bends=(\S+)/)?.[1]);
+		if (!ends) diagnose(line);
+		else if (ends <= Date.now()) diagnose("sign-in has expired or was revoked");
+		else {
+			const days = Math.ceil((ends - Date.now()) / 86_400_000);
+			warn("signin-soon", `your sign-in ends ${days <= 1 ? "within a day" : `in ${days} days`}: run \`engram login\` to renew it`);
+		}
+	}
+	if (result?.note) diagnose(result.note);
+	for (const s of result?.spaces ?? []) {
+		if (s.error) diagnose(s.error);
+		if (s.setUp && s.indexing && s.indexing !== "granted") {
+			const fix = s.warning?.includes("Its authority, ") ? "ask the space's owner to approve indexing" : `run \`engram index --space ${s.name}\``;
+			warn(`index-${s.name}`, `space ${s.name} isn't indexed (${s.indexing}), so its memories can't be searched: ${fix}`);
+		}
+	}
+}
+
+/** A single failure of the memory model is a blip; this many in a row is told. */
+const MODEL_FAILURES = 3;
+const modelFailures = () => join(STATE, "model-failures");
+function modelAnswered(ok) {
+	try {
+		if (ok) return rmSync(modelFailures(), { force: true });
+		const n = readJSON(modelFailures(), 0) + 1;
+		mkdirSync(STATE, { recursive: true, mode: 0o700 });
+		writeFileSync(modelFailures(), String(n), { mode: 0o600 });
+		if (n >= MODEL_FAILURES)
+			warn("model", `the memory model (claude -p) has failed ${n} times in a row, so recall is unfiltered and capture may miss things: see ${join(STATE, "log")}`);
+	} catch {}
+}
+
+export const engram = ({ env = {}, prepare, startTimeoutMs } = {}) =>
+	new McpServer({ command: process.env.CLAUDE_ENGRAM_MCP || "engram-mcp", args: [], env, prepare, startTimeoutMs });
 
 /**
  * ask puts one question to a small model through Claude Code itself, so it
@@ -80,7 +235,7 @@ export const engram = ({ env = {}, prepare } = {}) =>
  * out of the child.
  */
 export function ask(system, user, timeoutMs, thinkingTokens = 0) {
-	return new Promise((resolve, reject) => {
+	const answer = new Promise((resolve, reject) => {
 		const child = spawn(
 			process.env.CLAUDE_ENGRAM_CLAUDE || "claude",
 			["-p", "--safe-mode", "--tools", "", "--no-session-persistence", "--model", config().model, "--system-prompt", system, "--output-format", "json"],
@@ -101,6 +256,16 @@ export function ask(system, user, timeoutMs, thinkingTokens = 0) {
 		child.stdin.on("error", () => {});
 		child.stdin.end(user);
 	});
+	return answer.then(
+		(text) => {
+			modelAnswered(true);
+			return text;
+		},
+		(err) => {
+			modelAnswered(false);
+			throw err;
+		},
+	);
 }
 
 /**
